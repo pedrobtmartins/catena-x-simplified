@@ -4,6 +4,8 @@ A lightweight, interoperable traceability application for Catena-X, based on the
 Traceability KIT (8.0.0) and the Eclipse Tractus-X 26.03 release.
 
 - Quality Alerts and Quality Investigations (Notification API 1.2.1 and 2.0.0)
+- Block Notifications (Block Notification API 2.0.0), optional and off by default
+  (`CXS_BLOCK_NOTIFICATIONS`); already running the app? See [what's new](docs/whats-new.md)
 - SerialPart/Batch/JustInSequencePart/BoM/Usage aspect models, v3 and v4
 - Saturn (DSP 2025-1), and Jupiter (DSP 0.8) for partners not yet moved; EDC, DTR and identity
   are participant prerequisites
@@ -24,6 +26,8 @@ three levels (discovery, catalog offers, full DTR access through an EDR) and sho
 partner in the UI. Phase 3 (real connectors) is done: on the Tractus-X umbrella lab, three
 companies with their own EDCs read each other's twins and pass a quality alert Tier-2 → Tier-1 →
 OEM; and a one-off local test synced 303 twins from a production registry through a real EDC.
+Phase 4 has started with block notifications (sending, receiving and answering them per part, and
+their UI), tested automatically and in the three-company demo, not yet through real EDCs.
 See [what has been verified](docs/what-the-app-does.md#what-has-been-verified) and
 [the phases](docs/architecture.md#10-phases). What comes next is in the [roadmap](ROADMAP.md).
 
@@ -108,6 +112,7 @@ with Compose, `caCertificates` in the Helm chart): see
 - [`deploy/`](deploy/compose.yaml) — Docker Compose (app + Postgres) and the Helm chart for one participant
 - [`docs/getting-started.md`](docs/getting-started.md) — running it, from a demo to a real EDC, and troubleshooting
 - [`docs/what-the-app-does.md`](docs/what-the-app-does.md) — what the app does, step by step
+- [`docs/whats-new.md`](docs/whats-new.md) — what changed for companies already running it (block notifications)
 - [`docs/developing.md`](docs/developing.md) — code map, how a request travels, common changes
 - [`docs/architecture.md`](docs/architecture.md) — architecture and decisions
 - [`docs/glossary.md`](docs/glossary.md) — Catena-X and Tractus-X terms

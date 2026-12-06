@@ -52,7 +52,10 @@ Catena-X and Eclipse Tractus-X terms as they are used in this project.
 | **Quality Investigation** | A notification from a customer to its direct supplier: please check these parts. |
 | **Notification API** | The Traceability KIT API for sending and updating alerts and investigations (`/qualitynotifications/receive`, `/update`); version **1.2.1** is mandatory, **2.0.0** optional. |
 | **Notification states** | CREATED → SENT → RECEIVED → ACKNOWLEDGED → ACCEPTED / DECLINED → CLOSED. |
-| **Block Notification** | Optional KIT notification that blocks (quarantines) parts in the supply chain. |
+| **Block Notification** | Optional KIT notification that blocks (quarantines) parts in the supply chain: a supplier asks a customer to block or sort out parts it delivered. In this app off by default (`CXS_BLOCK_NOTIFICATIONS`). |
+| **Block status** | The status of each part of a block notification: `ACTIVE` (to block, set by the sender), `PART_BLOCKED` (blocked, by the receiver), `CANCELED` (no block needed, by either side). The last two are final. |
+| **Problem ID** | The customer's reference of the problem a block notification is about (`problemId`); with the part's Catena-X ID and the partner, it identifies a block. |
+| **Block feedback** | Telling the supplier that parts were blocked (`PART_BLOCKED`). The KIT allows it only if both companies agreed beforehand; recorded per partner in the app. |
 | **IRS** (Item Relationship Service) | Tractus-X service that walks the tree of twins across companies recursively. Used by Trace-X; not used here (see [architecture](architecture.md#5-performance-principles-lessons-from-trace-x)). |
 | **Trace-X** | The Tractus-X reference traceability app (`traceability-foss`), last included in release 25.06. |
 | **One-level tree** | This app's view of a part: its direct parents and children only, from the local cache. |

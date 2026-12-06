@@ -204,6 +204,8 @@ export interface Health {
   sync_interval_seconds: number;
   sync_subset: number;
   supported_aspects: string[];
+  // Block notifications are switched on (CXS_BLOCK_NOTIFICATIONS); the UI shows them only then.
+  block_notifications?: boolean;
 }
 
 export interface Partner {
@@ -222,6 +224,8 @@ export interface Partner {
   // Syncs that failed in a row; the periodic sync tries such a partner less often.
   consecutive_failures: number;
   last_check: PartnerCheck | null;
+  // It agreed to be told when we blocked parts of its block notifications.
+  block_feedback_agreed?: boolean;
 }
 
 export interface ConnectionCheck {
@@ -486,11 +490,147 @@ export interface NotificationQuery {
   offset: number;
 }
 
+// -- block notifications (Block Notification API 2.0.0) ------------------------------------
+
+/** A notification's status: the quality model without ACCEPTED and DECLINED. */
+export type BlockNotificationStatus = "CREATED" | "SENT" | "RECEIVED" | "ACKNOWLEDGED" | "CLOSED";
+/** A part's block status. */
+export type BlockStatus = "ACTIVE" | "PART_BLOCKED" | "CANCELED";
+
+export interface BlockNotificationItem {
+  id: number;
+  message_id: string;
+  direction: "inbound" | "outbound";
+  partner_bpnl: string;
+  problem_id: string;
+  status: BlockNotificationStatus;
+  problem_description: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+  // How many of its parts have each block status.
+  parts: Partial<Record<BlockStatus, number>>;
+}
+
+export interface BlockNotificationPage {
+  items: BlockNotificationItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface BlockQuantity {
+  quantityValue: number;
+  itemUnit: string;
+}
+
+/** One part's entry of blockInformations, as sent or received. */
+export interface BlockData {
+  catenaXId: string;
+  blockStatus: BlockStatus;
+  componentLevelContainment?: {
+    manufacturingLocationId?: string;
+    integrationLevel?: string;
+    customerPartId?: string;
+    localIdentifiers?: { key: string; value: string }[];
+  };
+  periodAndVolumeLevelContainment?: Record<string, string | BlockQuantity | undefined>;
+  locationInTheContainer?: Record<string, string | undefined>;
+}
+
+export interface BlockPart {
+  id: number;
+  catenax_id: string;
+  block_status: BlockStatus;
+  known_locally: boolean;
+  local_part_id: string | null;
+  // The block statuses we may set on it now.
+  allowed: BlockStatus[];
+  data: BlockData;
+  // Sent ones: where each value came from ("our data", "user, for all parts", "user, for this part").
+  sources: Record<string, string> | null;
+  // PART_BLOCKED set here and not told to the partner.
+  local_only: boolean;
+}
+
+export interface BlockMessage {
+  direction: "inbound" | "outbound";
+  operation: "receive" | "update";
+  message_id: string;
+  notification_status: BlockNotificationStatus | null;
+  text: string | null;
+  at: string;
+  payload: { content?: { blockInformations?: { catenaXId: string; blockStatus: BlockStatus }[] } };
+}
+
+export interface BlockNotificationDetail extends Omit<BlockNotificationItem, "parts"> {
+  sent_at: string | null;
+  expected_response_by: string | null;
+  api_version: string | null;
+  parts: BlockPart[];
+  messages: BlockMessage[];
+  // What we may do with it now: send, discard (a draft), close.
+  actions: ("send" | "discard" | "close")[];
+  block_feedback_agreed: boolean;
+}
+
+export interface BlockField {
+  name: string;
+  group: string;
+  label: string;
+  kind: "text" | "bpna" | "quantity" | "timestamp";
+  required: boolean;
+  from_data: boolean;
+}
+
+export interface ProblemSuggestion {
+  problem_id: string;
+  type: string;
+  status: Status;
+  description: string | null;
+  created_at: string;
+  concerns: string[];
+}
+
+export interface PlannedPart {
+  global_asset_id: string;
+  label: string;
+  customers: string[];
+  from_data: Record<string, unknown>;
+  needs: string[];
+  problem: string | null;
+}
+
+export interface BlockPlan {
+  parts: PlannedPart[];
+  customers: { bpnl: string; name: string | null; parts: string[]; suggestions: ProblemSuggestion[] }[];
+  customer: string | null;
+  problems: string[];
+  fields: BlockField[];
+  item_units: string[];
+}
+
+/** Values of the fields our data does not have, by the API's field names. */
+export type BlockValues = Record<string, string | BlockQuantity>;
+
+export interface BlockCreate {
+  parts: string[];
+  customer: string | null;
+  problem_id: string;
+  problem_description: string;
+  expected_response_by: string | null;
+  values: BlockValues;
+  exceptions: Record<string, BlockValues>;
+  send: boolean;
+}
+
 /** A failed API call: the HTTP status and the backend's `detail` (or the status text). */
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    // Every reason a request was refused, when the backend lists them (block notifications).
+    public problems: string[] = [],
   ) {
     super(message);
   }
@@ -504,6 +644,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       detail = (await response.json()).detail ?? detail;
     } catch {
       // keep the status text
+    }
+    const listed = detail as unknown as { message?: unknown; problems?: unknown };
+    if (listed && typeof listed === "object" && typeof listed.message === "string" && Array.isArray(listed.problems)) {
+      throw new ApiError(response.status, listed.message, listed.problems.map(String));
     }
     throw new ApiError(response.status, typeof detail === "string" ? detail : JSON.stringify(detail));
   }
@@ -559,7 +703,10 @@ export const api = {
   syncRuns: (limit = 20) => request<{ items: SyncReport[] }>(`/api/sync/runs?limit=${limit}`),
 
   partners: () => request<Partner[]>("/api/partners"),
-  updatePartner: (bpnl: string, update: { name?: string | null; connector_address?: string | null }) =>
+  updatePartner: (
+    bpnl: string,
+    update: { name?: string | null; connector_address?: string | null; block_feedback_agreed?: boolean },
+  ) =>
     request<Partner>(`/api/partners/${encodeURIComponent(bpnl)}`, json("PUT", update)),
   removePartner: async (bpnl: string) => {
     const response = await fetch(`/api/partners/${encodeURIComponent(bpnl)}`, { method: "DELETE" });
@@ -634,6 +781,27 @@ export const api = {
   sendNotification: (id: number) => request<Notification>(`/api/notifications/${id}/send`, { method: "POST" }),
   changeStatus: (id: number, status: Status, information?: string) =>
     request<Notification>(`/api/notifications/${id}/status`, json("POST", { status, information: information || null })),
+
+  blockNotifications: (q: NotificationQuery) => {
+    const query = new URLSearchParams({ limit: String(q.limit), offset: String(q.offset) });
+    if (q.direction) query.set("direction", q.direction);
+    if (q.openOnly) query.set("open_only", "true");
+    return request<BlockNotificationPage>(`/api/blocks?${query}`);
+  },
+  blockSummary: () => request<NotificationSummary>("/api/blocks/summary"),
+  blockNotification: (id: number) => request<BlockNotificationDetail>(`/api/blocks/${id}`),
+  blockPlan: (parts: string[], customer?: string | null) =>
+    request<BlockPlan>("/api/blocks/plan", json("POST", { parts, customer: customer || null })),
+  createBlock: (body: BlockCreate) => request<BlockNotificationDetail>("/api/blocks", json("POST", body)),
+  sendBlock: (id: number) => request<BlockNotificationDetail>(`/api/blocks/${id}/send`, { method: "POST" }),
+  updateBlock: (id: number, body: { parts?: Record<string, BlockStatus>; close?: boolean; reason?: string | null }) =>
+    request<BlockNotificationDetail>(`/api/blocks/${id}/update`, json("POST", body)),
+  discardBlock: async (id: number) => {
+    const response = await fetch(`/api/blocks/${id}`, { method: "DELETE" });
+    if (!response.ok) throw new ApiError(response.status, response.statusText);
+  },
+  setBlockFeedback: (bpnl: string, agreed: boolean) =>
+    request<Partner>(`/api/partners/${encodeURIComponent(bpnl)}`, json("PUT", { block_feedback_agreed: agreed })),
 };
 
 function json(method: string, body: unknown): RequestInit {
@@ -641,6 +809,12 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export const TYPE_LABEL: Record<NotificationType, string> = { alert: "Quality alert", investigation: "Investigation" };
+
+export const BLOCK_STATUS_LABEL: Record<BlockStatus, string> = {
+  ACTIVE: "To block",
+  PART_BLOCKED: "Blocked",
+  CANCELED: "Canceled",
+};
 
 export const STATUS_LABEL: Record<Status, string> = {
   CREATED: "Draft",

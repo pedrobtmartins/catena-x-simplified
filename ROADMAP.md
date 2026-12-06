@@ -18,7 +18,8 @@ What comes next is below. What the app does not include today is in [what the ap
 
 | Item | Why |
 |---|---|
-| Block notifications | The KIT's optional notifications that quarantine parts in the supply chain. |
+| Block notifications through real EDCs | They are done and tested automatically and in the demo without EDCs, not yet in the umbrella lab. |
+| Send a *blocked* answer kept locally once feedback is agreed | Today it stays in the app even after the partner agreed ([known limit](docs/whats-new.md#known-limits)). |
 | Quality tasks and ZeroKmFailure | The rest of the Traceability KIT's quality use cases. |
 | Check a notification's sender against the contract | Today the receiver trusts `senderBpn` in the payload. |
 | Single sign-on | Administration with the company's identity provider instead of one local account. |

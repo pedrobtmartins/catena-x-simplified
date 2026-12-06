@@ -16,8 +16,12 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+# Re-exported: the Notification API versions we speak (preferred first) and the version
+# matching live in ``api_versions``, which the dataspace layer imports without this package.
+from ..api_versions import NOTIFICATION_API_VERSIONS as API_VERSIONS
+from ..api_versions import api_version_of as api_version_of
+
 HEADER_VERSION = "2.0.0"  # io.catenax.shared.message_header
-API_VERSIONS = ("2.0.0", "1.2.1")  # Notification API versions we speak, preferred first
 INFORMATION_MAX_LENGTH = 1000
 
 _UUID = re.compile(r"^(urn:uuid:)?[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
@@ -95,16 +99,6 @@ def new_uuid() -> str:
 def timestamp(value: datetime) -> str:
     """A UTC timestamp in the format the Notification API uses."""
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def api_version_of(offered: str | None) -> str | None:
-    """Map an offered ``cx-common:version`` (``2``, ``2.0``, ``1.2.1`` …) to the API version we
-    serialize, by major version; ``None`` if we do not speak it."""
-    match = re.match(r"^\s*v?(\d+)", offered or "")
-    if not match:
-        return None
-    major = int(match.group(1))
-    return next((v for v in API_VERSIONS if int(v.split(".")[0]) == major), None)
 
 
 def _type_from_context(context: Any) -> NotificationType:

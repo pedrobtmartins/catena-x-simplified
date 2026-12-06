@@ -21,7 +21,7 @@ maintained since release 25.06.
 | Data sovereignty (access/usage policies)   | Yes       | Phase 2                 |
 | Quality Alerts                             | Yes       | Phase 2                 |
 | Quality Investigations                     | Yes       | Phase 2                 |
-| Block Notifications                        | No        | Phase 4                 |
+| Block Notifications                        | No        | Phase 4 ✅ (off by default; section 6.5) |
 
 ### 1.2 Out of scope
 
@@ -107,6 +107,7 @@ flowchart LR
 | `storage`       | Local cache of parts and one-level relations; recorded sync runs (SQLAlchemy). | ✅ |
 | `traceability`  | Own-twin and partner sync, one-level tree, partner health runs. | ✅ |
 | `notifications` | 1.2.1/2.0.0 payloads, state machine, send/receive, recipients and affected parts from the local tree, assisted forwarding. | ✅ (UI follows) |
+| `block_notifications` | Block Notification API 2.0.0: payloads and validation, composing the block information from our data and the user's values, one rule set for who may change what, send/receive/update. | ✅ (with UI; off by default) |
 | `api`           | REST API for the UI.                                                        | ✅ |
 | `web`           | React UI (Tractus-X portal palette).                                        | parts, part detail with tree, sync history, partners, notifications (inbox/outbox, detail, composer, forwarding), partner health ✅ |
 
@@ -211,7 +212,8 @@ longer required). Therefore:
   version, no negotiation takes place.
 - Asset `dct:type`s: `ReceiveQualityInvestigationNotification`,
   `UpdateQualityInvestigationNotification`, `ReceiveQualityAlertNotification`,
-  `UpdateQualityAlertNotification` (and `…BlockNotification` in phase 4).
+  `UpdateQualityAlertNotification` (and `ReceiveBlockNotification`, `UpdateBlockNotification` with
+  block notifications on, section 6.5).
 
 ### 6.4 Policies
 
@@ -222,6 +224,39 @@ longer required). Therefore:
   as the KIT requires.
 - Before negotiating, the app validates the offered usage policies against configurable company
   rules; if no offer is compliant, it does not negotiate (KIT requirement).
+
+### 6.5 Block notifications (Block Notification API 2.0.0)
+
+Optional in the KIT and off by default (`CXS_BLOCK_NOTIFICATIONS`): without it nothing is
+published, partners get `404`, and the UI shows nothing of them. Only 2.0.0 is spoken; 1.0.0 is
+not compatible, so block offers have their own version list (`api_versions.py`) and a 1.0.0
+offer is never negotiated. Stored apart from quality notifications (their own tables), so the
+quality inbox, its actions and its API are untouched.
+
+- **Identity**: the API has no notification ID. A block is identified per part by *(partner,
+  `problemId`, Catena-X ID)*, with at most one ACTIVE block per key (a partial unique index); the
+  first message's `messageId` stands for the notification. An update finds its parts by that key;
+  `relatedMessageId` only narrows the search. A repeated `messageId` is answered `405`, as the API
+  defines; an exact repeat with a new `messageId` (a retry) is accepted without storing twice.
+- **Problem ID**: always the customer's reference of the problem, entered by the user (suggested
+  from the customer's investigations), compared exactly, never generated.
+- **What is sent**: each part's block information is composed from our data (Catena-X ID, customer
+  part ID, local identifiers, production date) and the user's values (once for all parts, with
+  exceptions per part); our data wins over a value for all parts, a contradicting exception is
+  refused, a missing required value is refused with a sentence. Two conversions only: a date
+  without a time is sent as that day at 00:00:00 without a time zone, and a local identifier key
+  the API does not know becomes `customKey:<key>`. The customer comes from our usage relations.
+- **Who may change what** (`block_notifications/states.py`), the same for our updates and
+  partners': ACTIVE only in the first message; `PART_BLOCKED` only by the receiver; `CANCELED` by
+  either side; both final; only the sender closes; closing changes no part. Partners' repeats are
+  accepted, ours refused. An update applies completely or not at all (`422` naming every part).
+- **Feedback**: `PART_BLOCKED` is sent only to a partner with `block_feedback_agreed` (the KIT's
+  prior agreement); otherwise it is kept locally (`local_only`), and the partner's updates are
+  judged against the status *it* knows (ACTIVE).
+- **Receiving**: parts unknown locally are accepted (parts to block are often still in stock).
+  Timestamps and the header's `context` are read tolerantly, as the API's own examples break its
+  patterns; everything else the schema requires is required. Every payload in the tests is
+  validated against the official specification (`backend/tests/fixtures/openapi`).
 
 ## 7. Main flows
 
@@ -340,7 +375,9 @@ Having one node on v3 ensures the mixed-version scenario is tested from day one.
    production EDC and DTR (own submodels read through the own EDC when the data plane wants an EDR;
    endpoint and token reused per shared asset); Jupiter partners over DSP 0.8; settings entered in
    the UI; private CA certificates.
-4. **Extensions** — Block Notifications 2.0.0, qualityTask/ZeroKmFailure, migration to 26.09.
+4. **Extensions** — Block Notifications 2.0.0 ✅ (sending, receiving, updates both ways, UI,
+   partner checks of the block assets; tested automatically and in the demo, not yet through real
+   EDCs), qualityTask/ZeroKmFailure, migration to 26.09.
 
 ## 11. Decisions (summary ADRs)
 
@@ -353,6 +390,9 @@ Having one node on v3 ensures the mixed-version scenario is tested from day one.
 - **ADR-05 — Saturn first.** Jupiter ends at the end of 2026; partners still on it are reached over DSP 0.8 through the own Saturn EDC.
 - **ADR-06 — Tolerant aspect models (v3 + v4).** Most partners are still on SerialPart 3.
 - **ADR-07 — Notification API 1.2.1 + 2.0.0.** 1.2.1 is mandatory in the KIT; 2.0.0 is a superset.
+- **ADR-08 — Block notifications apart and off by default.** Optional in the KIT and with their own
+  model (no notification ID, a status per part), they have their own tables, endpoints and UI,
+  behind `CXS_BLOCK_NOTIFICATIONS`; nothing in quality notifications changes (section 6.5).
 
 ## 12. Risks and open questions
 
@@ -369,6 +409,9 @@ Having one node on v3 ensures the mixed-version scenario is tested from day one.
   tested against a mocked SDK and mocked data planes, and has run against real EDCs on the
   umbrella lab and, once, against a production EDC. EDC 0.13 (26.09) moves connector discovery to
   `/v3`.
+- **Block notifications through real EDCs**: tested automatically (two apps, each with its own
+  database) and in the three-company demo without EDCs, not yet in the umbrella lab. A
+  `PART_BLOCKED` kept locally (no feedback agreed) is not sent when the agreement comes later.
 - **Notification sender identity**: the receiving endpoints trust `senderBpn` in the payload. They
   must only be reachable through our EDC's data plane (which enforces the contract) and are
   protected by `CXS_NOTIFICATION_API_KEY`; matching the BPNL of the contract agreement is a later

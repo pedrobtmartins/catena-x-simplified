@@ -4,8 +4,8 @@
 effective settings (the deployment's, completed by what an admin entered on the Setup page) and
 rebuilds it in place when they change. The long-running jobs (own sync, partner sync, partner
 checks) run one at a time each through an ``ExclusiveRunner``. The Notification API endpoints that
-partners call live in ``api/notifications.py``, the admin login and the settings editor in
-``api/admin.py``.
+partners call live in ``api/notifications.py`` (the Block Notification API's in
+``api/block_notifications.py``), the admin login and the settings editor in ``api/admin.py``.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from ..admin import ConfigStore, SecretBox, effective_settings
 from ..aspects import instance_id
 from ..aspects.registry import SUPPORTED
+from ..block_notifications import BlockNotificationService
 from ..config import Settings
 from ..dataspace import DataspaceError, SubmodelReader, TwinRegistry
 from ..dataspace.business_partners import BusinessPartnerDirectory
@@ -73,7 +74,7 @@ from ..wiring import (
     central_auth,
     dtr_auth,
 )
-from . import admin, notifications, policies
+from . import admin, block_notifications, notifications, policies
 from .schemas import (
     ConnectionCheckOut,
     ConnectorDiscoveryOut,
@@ -220,6 +221,7 @@ def health(request: Request) -> HealthOut:
         dtr_url=settings.dtr_base_url,
         sync_interval_seconds=settings.sync_interval_seconds,
         sync_subset=len(parse_twin_ids(settings.sync_twin_ids)),
+        block_notifications=settings.block_notifications,
         supported_aspects=sorted(SUPPORTED),
     )
 
@@ -494,6 +496,7 @@ def list_partners(session: SessionDep, request: Request) -> list[PartnerOut]:
                 twins_missing=row.twins_missing if row else 0,
                 consecutive_failures=(row.consecutive_failures or 0) if row else 0,
                 last_check=PartnerCheckOut.model_validate(checks[bpnl]) if bpnl in checks else None,
+                block_feedback_agreed=bool(row and row.block_feedback_agreed),
             )
         )
     return partners
@@ -503,8 +506,8 @@ def list_partners(session: SessionDep, request: Request) -> list[PartnerOut]:
 def update_partner(
     bpnl: Bpnl, update: PartnerUpdate, session: SessionDep, request: Request, _: AdminIfEnabled
 ) -> PartnerOut:
-    """Sets a partner's name or DSP connector address (fields left out stay as they are). Needs an
-    admin session once the admin login is set up.
+    """Sets a partner's name, DSP connector address or block feedback agreement (fields left out
+    stay as they are). Needs an admin session once the admin login is set up.
     """
     if bpnl == request.app.state.settings.own_bpnl:
         raise HTTPException(status_code=422, detail="that is your own BPNL")
@@ -514,6 +517,8 @@ def update_partner(
         row.name = fields["name"]
     if "connector_address" in fields:
         row.connector_address = fields["connector_address"]
+    if fields.get("block_feedback_agreed") is not None:
+        row.block_feedback_agreed = fields["block_feedback_agreed"]
     session.commit()
     return next(p for p in list_partners(session, request) if p.bpnl == bpnl)
 
@@ -738,9 +743,10 @@ class AssetPublishing:
 
 @router.post("/notifications/assets", response_model=NotificationAssetsOut)
 async def publish_assets(request: Request) -> NotificationAssetsOut:
-    """Publishes, again, the eight notification assets (receive and update, alert and
-    investigation, Notification API 1.2.1 and 2.0.0) in the own EDC. They are also published at
-    startup; this retries after a failure or a change.
+    """Publishes, again, the notification assets (receive and update, alert and investigation,
+    Notification API 1.2.1 and 2.0.0; and the Block Notification API 2.0.0's receive and update)
+    in the own EDC. They are also published at startup; this retries after a failure or a
+    change.
     """
     publishing: AssetPublishing = request.app.state.asset_publishing
     if publishing.publisher is None:
@@ -851,6 +857,7 @@ class Runtime:
                 session_factory,
                 settings.own_bpnl,
                 configured_connectors=settings.partner_connectors,
+                block_notifications=settings.block_notifications,
             )
             if health_checker is not None
             else None
@@ -865,6 +872,12 @@ class Runtime:
         self.partner_runner.job = partner_sync
         self.health_runner.job = partner_health.run if partner_health is not None else None
         state.notifications = NotificationService(
+            session_factory,
+            settings.own_bpnl,
+            sender,
+            configured_connectors=settings.partner_connectors,
+        )
+        state.block_notifications = BlockNotificationService(
             session_factory,
             settings.own_bpnl,
             sender,
@@ -966,6 +979,8 @@ def create_app(
     app.include_router(policies.router)
     app.include_router(notifications.router)
     app.include_router(notifications.kit_router)
+    app.include_router(block_notifications.kit_router)
+    app.include_router(block_notifications.router)
 
     if settings.web_dist_dir:
         app.mount("/", WebFiles(directory=FsPath(settings.web_dist_dir), html=True), name="web")

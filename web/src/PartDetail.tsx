@@ -2,7 +2,8 @@
 // cannot), data check findings, its structure and where it is used (PartStructure), its
 // attributes and the submodels they were read from.
 import { useEffect, useState } from "react";
-import { api, formatDateTime, kindLabels, parseSemanticId, type Part, type PartTree } from "./api";
+import { api, formatDateTime, kindLabels, parseSemanticId, type Health, type Part, type PartTree } from "./api";
+import { blockComposeHref } from "./BlockCompose";
 import { composeHref } from "./Compose";
 import { CopyIcon } from "./icons";
 import { PartDataNotice } from "./DataChecks";
@@ -42,7 +43,7 @@ function Attributes({ part }: { part: Part }) {
   );
 }
 
-export function PartDetail({ id, dataVersion }: { id: string; dataVersion: number }) {
+export function PartDetail({ id, dataVersion, health }: { id: string; dataVersion: number; health?: Health | null }) {
   const [tree, setTree] = useState<PartTree | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -75,9 +76,16 @@ export function PartDetail({ id, dataVersion }: { id: string; dataVersion: numbe
       : [tree.part.global_asset_id];
   const canAlert = Boolean(part?.is_own && tree?.parents.some((n) => n.business_partner));
   // Why an action is unavailable, said next to it rather than only in a tooltip.
+  // Block notifications, when switched on: about own parts, to the customer that received them.
+  const blocks = Boolean(health?.block_notifications);
   const unavailable = [
     investigate.length === 0 && "No supplier parts to investigate in this part's bill of material.",
     !canAlert && (part?.is_own ? "No direct customer known for this part, so no alert can be sent." : "Alerts are about own parts."),
+    blocks &&
+      !canAlert &&
+      (part?.is_own
+        ? "No direct customer known for this part, so no block notification can be sent."
+        : "Block notifications are about own parts."),
   ].filter(Boolean) as string[];
   const sources = tree
     ? [
@@ -154,6 +162,21 @@ export function PartDetail({ id, dataVersion }: { id: string; dataVersion: numbe
                   Start investigation
                 </button>
               )}
+              {blocks &&
+                (canAlert ? (
+                  <a className="btn btn-secondary" href={blockComposeHref([part.global_asset_id])}>
+                    Send block notification
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled
+                    title={part.is_own ? "No direct customer known for this part" : "Block notifications are about own parts"}
+                  >
+                    Send block notification
+                  </button>
+                ))}
               {canAlert ? (
                 <a className="btn btn-primary" href={composeHref("alert", [part.global_asset_id])}>
                   Send quality alert

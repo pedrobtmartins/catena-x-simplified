@@ -3267,3 +3267,195 @@ a.ps-step:hover {
     margin-left: 0;
   }
 }
+
+/* ---------- block notifications ---------- */
+
+.badge-type-block {
+  background: var(--surface);
+  border: 1px solid var(--danger);
+  color: var(--danger-text);
+}
+
+/* A part's block status: to block, blocked, canceled. */
+.badge-block-active {
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.badge-block-part_blocked {
+  background: var(--success-tint);
+  color: var(--success-text);
+}
+
+.badge-block-canceled {
+  background: var(--divider);
+  color: var(--text-2);
+}
+
+.alert-ok {
+  background: var(--success-tint);
+  color: var(--success-text);
+}
+
+/* Where a value comes from: the company's data, or the user. */
+.source-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  margin-left: 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+h2 .source-tag,
+.legend .source-tag {
+  margin: 0 8px 0 0;
+}
+
+.source-tag.from-data {
+  background: var(--lime-tint);
+  color: var(--lime-text);
+}
+
+.source-tag.from-user {
+  background: var(--orange-tint);
+  color: var(--orange-text);
+}
+
+.source-legend {
+  margin-top: 12px;
+}
+
+.sub.block {
+  display: block;
+}
+
+.block-table {
+  margin-top: 16px;
+}
+
+/* A short table in a narrow column: fits it rather than scrolling (tables are 900px at least). */
+table.fit {
+  min-width: 0;
+}
+
+.block-parts td {
+  vertical-align: top;
+}
+
+.block-parts .cell-mono {
+  white-space: nowrap;
+}
+
+.block-parts .select-col {
+  width: 40px;
+}
+
+.block-info summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--primary);
+  margin-top: 6px;
+}
+
+.block-info .attrs {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.feedback-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.card > .alert {
+  margin-top: 16px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  align-items: end; /* a two-line label keeps the inputs of a row aligned */
+  gap: 14px 18px;
+  margin-top: 16px;
+}
+
+.form-grid .field {
+  max-width: none;
+}
+
+.quantity {
+  display: flex;
+  gap: 8px;
+}
+
+.quantity .input:first-child {
+  flex: 0 0 110px;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.suggestion {
+  font-weight: 400;
+  text-align: left;
+}
+
+.suggestion[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.wrap-ids,
+.part-link .sub.wrap-ids {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.exception {
+  border-top: 1px solid var(--divider);
+  padding: 12px 0;
+}
+
+.exception:first-of-type {
+  margin-top: 12px;
+}
+
+.exception summary {
+  cursor: pointer;
+}
+
+.exception summary .badge {
+  margin-left: 8px;
+}
+
+.problem-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.still-missing {
+  margin-top: 16px;
+}
+
+.still-missing ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.add-part {
+  margin-top: 16px;
+  max-width: none;
+}

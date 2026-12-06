@@ -94,6 +94,10 @@ class Settings(BaseSettings):
     # cx.core.qualityNotifications:1).
     notification_access_policy: list[dict] = []
     notification_usage_policy: list[dict] = []
+    # Block notifications (Block Notification API 2.0.0), sending and receiving. Off by default:
+    # when off, their assets are not published, the endpoints partners call answer 404 and the
+    # app's own block notification API answers 503.
+    block_notifications: bool = False
 
     # Development only: reach partners without EDCs (local multi-participant demos). Partner
     # connector addresses are then the partner apps' base URLs; their twins are read from

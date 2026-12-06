@@ -1,4 +1,4 @@
-"""Sending quality notifications to a partner's notification assets through the EDC.
+"""Sending notifications (quality and block) to a partner's notification assets through the EDC.
 
 Per the Traceability KIT: fetch the partner's catalog filtered by the asset's ``dct:type``,
 choose the offer with the highest ``cx-common:version`` we implement (no compatible version →
@@ -8,13 +8,13 @@ no negotiation), negotiate for it and POST the payload to the data plane with th
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import requests
 
-from ..notifications.messages import api_version_of
+from ..api_versions import NOTIFICATION_API_VERSIONS, api_version_of
 from .edc import ASSET_ID_KEY, DCT_TYPE_KEYS, ConnectorConsumer, EdcNegotiator, Partner, equals
 from .ports import DataspaceError
 
@@ -44,10 +44,15 @@ class NotificationSender(Protocol):
     """Delivers notifications to partners."""
 
     def send(
-        self, partner: Partner, asset_type: str, build: Callable[[str], dict[str, Any]]
+        self,
+        partner: Partner,
+        asset_type: str,
+        build: Callable[[str], dict[str, Any]],
+        versions: Sequence[str] = NOTIFICATION_API_VERSIONS,
     ) -> str:
         """Deliver ``build(api_version)`` to the partner's asset of this ``dct:type``; returns
-        the Notification API version used. Raises ``DataspaceError``."""
+        the API version used, one of ``versions`` (the API's versions we speak: the
+        Notification API's by default). Raises ``DataspaceError``."""
         ...
 
 
@@ -74,15 +79,18 @@ def _scalar(value: Any) -> str | None:
     return str(value) if value is not None else None
 
 
-def offers_in(catalog: Any) -> list[Offer]:
-    """The notification offers in a partner's catalog, with the version each one declares."""
+def offers_in(catalog: Any, supported: Sequence[str] = NOTIFICATION_API_VERSIONS) -> list[Offer]:
+    """The notification offers in a partner's catalog, with the version each one declares and
+    the version of ours it matches among ``supported`` (the Notification API's by default; the
+    Block Notification API passes its own).
+    """
     offers = []
     for dataset in _datasets(catalog):
         asset_id = _scalar(dataset.get("@id") or dataset.get("id"))
         if not asset_id:
             continue
         version = next((_scalar(dataset[k]) for k in _VERSION_KEYS if k in dataset), None)
-        offers.append(Offer(asset_id, version, api_version_of(version)))
+        offers.append(Offer(asset_id, version, api_version_of(version, supported)))
     return offers
 
 
@@ -111,23 +119,27 @@ class EdcNotificationSender:
         self._session = session or requests.Session()
         self._timeout = timeout
 
-    def _offers(self, partner: Partner, asset_type: str) -> list[Offer]:
+    def _offers(self, partner: Partner, asset_type: str, versions: Sequence[str]) -> list[Offer]:
         for key in DCT_TYPE_KEYS:
             catalog = self._edc.catalog(
                 partner.bpnl, partner.connector_address, [equals(key, asset_type)]
             )
-            offers = offers_in(catalog)
+            offers = offers_in(catalog, versions)
             if offers:
                 return offers
         return []
 
     def send(
-        self, partner: Partner, asset_type: str, build: Callable[[str], dict[str, Any]]
+        self,
+        partner: Partner,
+        asset_type: str,
+        build: Callable[[str], dict[str, Any]],
+        versions: Sequence[str] = NOTIFICATION_API_VERSIONS,
     ) -> str:
-        """Delivers one message; raises ``DataspaceError`` if the partner offers no compatible
-        asset or does not accept it.
+        """Delivers one message in the highest of ``versions`` the partner offers; raises
+        ``DataspaceError`` if the partner offers no compatible asset or does not accept it.
         """
-        offers = self._offers(partner, asset_type)
+        offers = self._offers(partner, asset_type, versions)
         offer = choose_offer(offers)
         if offer is None:
             offered = ", ".join(sorted({o.offered_version or "?" for o in offers})) or "none"

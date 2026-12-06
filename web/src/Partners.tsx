@@ -37,6 +37,7 @@ function PartnerRow({
   onChecked,
   canEdit,
   ownBpnl,
+  blocks,
 }: {
   partner: Partner;
   canSync: boolean;
@@ -49,8 +50,11 @@ function PartnerRow({
   onChecked: () => void;
   canEdit: boolean;
   ownBpnl: string | null;
+  // Block notifications are on: show and edit the partner's block feedback agreement.
+  blocks: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [feedback, setFeedback] = useState(Boolean(partner.block_feedback_agreed));
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(partner.name ?? "");
   const [address, setAddress] = useState(partner.connector_address ?? "");
@@ -64,6 +68,7 @@ function PartnerRow({
         await api.updatePartner(partner.bpnl, {
           name: name.trim() || null,
           connector_address: address.trim() || null,
+          ...(blocks ? { block_feedback_agreed: feedback } : {}),
         }),
       );
       setEditing(false);
@@ -87,6 +92,11 @@ function PartnerRow({
                 <strong className="mono">{partner.bpnl}</strong>
                 <span className="sub">No name yet</span>
               </>
+            )}
+            {blocks && (
+              <span className="sub" title="Told when we blocked parts of its block notifications (agreed beforehand)">
+                Block feedback {partner.block_feedback_agreed ? "agreed" : "not agreed"}
+              </span>
             )}
           </div>
         </td>
@@ -116,6 +126,12 @@ function PartnerRow({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
               />
+              {blocks && (
+                <label className="check" title="Tell this partner when we blocked parts of its block notifications (agreed beforehand, as the KIT requires)">
+                  <input type="checkbox" checked={feedback} onChange={(e) => setFeedback(e.target.checked)} />
+                  <span>Block feedback agreed</span>
+                </label>
+              )}
               <ErrorAlert error={error} />
             </div>
           ) : partner.connector_address ? (
@@ -178,7 +194,10 @@ function PartnerRow({
                   className="btn btn-secondary btn-sm"
                   disabled={!canEdit}
                   title={canEdit ? undefined : "Sign in as admin to change partners"}
-                  onClick={() => setEditing(true)}
+                  onClick={() => {
+                    setFeedback(Boolean(partner.block_feedback_agreed)); // as it is now, not as first shown
+                    setEditing(true);
+                  }}
                 >
                   Edit
                 </button>
@@ -411,6 +430,7 @@ export function Partners({
                 onSaved={() => setVersion((v) => v + 1)}
                 canEdit={canEdit}
                 ownBpnl={health?.own_bpnl ?? null}
+                blocks={Boolean(health?.block_notifications)}
                 canCheck={canCheck}
                 checking={checking}
                 onChecking={setChecking}

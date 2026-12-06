@@ -1,8 +1,9 @@
-"""Local cache of twins and relations, and the notification log (Postgres in production,
+"""Local cache of twins and relations, and the notification logs (Postgres in production,
 SQLite in tests)."""
 
 from .db import init_schema, make_engine, make_session_factory
 from .repository import (
+    BlockNotificationRepository,
     NotificationRepository,
     PartnerCheckRepository,
     PartnerRepository,
@@ -12,6 +13,9 @@ from .repository import (
 )
 from .tables import (
     Base,
+    BlockMessageRow,
+    BlockNotificationRow,
+    BlockPartRow,
     ConfigValueRow,
     NotificationMessageRow,
     NotificationRow,
@@ -24,6 +28,10 @@ from .tables import (
 )
 
 __all__ = [
+    "BlockMessageRow",
+    "BlockNotificationRepository",
+    "BlockNotificationRow",
+    "BlockPartRow",
     "Base",
     "ConfigValueRow",
     "NotificationMessageRow",
