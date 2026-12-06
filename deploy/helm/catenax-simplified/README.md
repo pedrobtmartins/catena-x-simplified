@@ -39,6 +39,7 @@ existingSecret: traceability-secrets   # CXS_EDC_API_KEY, CXS_NOTIFICATION_API_K
   helm upgrade traceability deploy/helm/catenax-simplified --reuse-values \
     --set caCertificates.existingConfigMap=company-ca
   ```
-- The notification endpoints (`/api/qualitynotifications/*`) must only be reachable through your
-  EDC's data plane; don't expose them through the ingress to the internet. Set
+- The notification endpoints (`/api/qualitynotifications/*`, and `/api/blocknotifications/*` with
+  block notifications on) must only be reachable through your EDC's data plane; don't expose them
+  through the ingress to the internet. Set
   `CXS_NOTIFICATION_API_KEY` — the app adds it to the assets it publishes.

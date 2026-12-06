@@ -1,6 +1,15 @@
 // Small shared building blocks: chip groups, notification badges, loading and empty states.
 import type { ReactNode } from "react";
-import { severityLabel, STATUS_LABEL, TYPE_LABEL, type NotificationType, type Severity, type Status } from "./api";
+import {
+  BLOCK_STATUS_LABEL,
+  severityLabel,
+  STATUS_LABEL,
+  TYPE_LABEL,
+  type BlockStatus,
+  type NotificationType,
+  type Severity,
+  type Status,
+} from "./api";
 
 export function ChipGroup<T>({
   label,
@@ -32,6 +41,16 @@ export function ChipGroup<T>({
 
 export function TypeBadge({ type }: { type: NotificationType }) {
   return <span className={`badge badge-type-${type}`}>{TYPE_LABEL[type]}</span>;
+}
+
+/** The type badge of a block notification, next to alerts and investigations. */
+export function BlockTypeBadge() {
+  return <span className="badge badge-type-block">Block notification</span>;
+}
+
+/** A part's block status: to block (ACTIVE), blocked, canceled. */
+export function BlockStatusBadge({ status }: { status: BlockStatus }) {
+  return <span className={`badge badge-block-${status.toLowerCase()}`}>{BLOCK_STATUS_LABEL[status]}</span>;
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {

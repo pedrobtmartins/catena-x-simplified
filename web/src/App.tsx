@@ -1,10 +1,12 @@
 // The app shell: top bar (own BPNL, admin sign-in, last sync, "Sync own twins"), side navigation
-// and hash routing (#/parts/…, #/notifications/…, #/partners, #/sync, #/setup). It reads the
+// and hash routing (#/parts/…, #/notifications/…, #/blocks/…, #/partners, #/sync, #/setup). It reads the
 // health of the backend on every route change, so pages can show only what is configured, and
 // opens Setup on first use while no Digital Twin Registry is connected. A sync bumps
 // `dataVersion`, which makes every page reload its data.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, formatTime, syncState, type Health, type Me, type NotificationSummary, type SyncReport, type SyncStatus } from "./api";
+import { BlockCompose } from "./BlockCompose";
+import { BlockDetail } from "./BlockDetail";
 import { Compose } from "./Compose";
 import { DataChecksPage } from "./DataChecks";
 import { ThemeSwitch } from "./Theme";
@@ -28,7 +30,9 @@ type Route =
   | { page: "checks" }
   | { page: "notifications" }
   | { page: "notification"; id: number }
-  | { page: "compose"; query: string };
+  | { page: "compose"; query: string }
+  | { page: "block"; id: number }
+  | { page: "block-compose"; query: string };
 
 function parseRoute(hash: string): Route {
   const part = /^#\/parts\/(.+)$/.exec(hash);
@@ -36,6 +40,9 @@ function parseRoute(hash: string): Route {
   const notification = /^#\/notifications\/(\d+)$/.exec(hash);
   if (notification) return { page: "notification", id: Number(notification[1]) };
   if (hash.startsWith("#/notifications")) return { page: "notifications" };
+  if (hash.startsWith("#/blocks/new")) return { page: "block-compose", query: hash.split("?")[1] ?? "" };
+  const block = /^#\/blocks\/(\d+)$/.exec(hash);
+  if (block) return { page: "block", id: Number(block[1]) };
   if (hash.startsWith("#/compose?")) return { page: "compose", query: hash.slice("#/compose?".length) };
   if (hash === "#/sync") return { page: "sync" };
   if (hash === "#/partners") return { page: "partners" };
@@ -57,6 +64,8 @@ const TITLE: Record<Route["page"], string> = {
   notifications: "Notifications",
   notification: "Notification",
   compose: "New notification",
+  block: "Block notification",
+  "block-compose": "New block notification",
 };
 
 const SECTION: Record<Route["page"], "parts" | "sync" | "partners" | "notifications" | "setup" | "checks"> = {
@@ -70,6 +79,8 @@ const SECTION: Record<Route["page"], "parts" | "sync" | "partners" | "notificati
   notifications: "notifications",
   notification: "notifications",
   compose: "notifications",
+  block: "notifications",
+  "block-compose": "notifications",
 };
 
 function useRoute(): Route {
@@ -142,13 +153,21 @@ export function App() {
     wasOwnRunning.current = ownRunning;
   }, [ownRunning]);
 
-  // New notifications arrive from partners at any time: refresh the inbox counter.
+  // New notifications arrive from partners at any time: refresh the inbox counter. With block
+  // notifications on, new ones count too, as on the Notifications page.
+  const blocks = Boolean(health?.block_notifications);
   useEffect(() => {
-    const load = () => api.notificationSummary().then(setSummary, () => undefined);
+    const load = () => {
+      const quality = api.notificationSummary();
+      const both = blocks
+        ? Promise.all([quality, api.blockSummary()]).then(([q, b]) => ({ ...q, inbound_new: q.inbound_new + b.inbound_new }))
+        : quality;
+      both.then(setSummary, () => undefined);
+    };
     load();
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
-  }, [route, dataVersion]);
+  }, [route, dataVersion, blocks]);
 
   // Data check findings change only with a sync: counted once per sync for the menu.
   const [findings, setFindings] = useState<number | null>(null);
@@ -289,7 +308,7 @@ export function App() {
             </div>
           )}
           {route.page === "parts" && <PartList dataVersion={dataVersion} />}
-          {route.page === "part" && <PartDetail id={route.id} dataVersion={dataVersion} />}
+          {route.page === "part" && <PartDetail id={route.id} dataVersion={dataVersion} health={health} />}
           {route.page === "sync" && <SyncHistory health={health} dataVersion={dataVersion} />}
           {route.page === "checks" && <DataChecksPage dataVersion={dataVersion} ownBpnl={health?.own_bpnl ?? null} />}
           {route.page === "partners" && <Partners health={health} dataVersion={dataVersion} canEdit={canEdit} />}
@@ -304,10 +323,18 @@ export function App() {
               onHealthChange={loadHealth}
             />
           )}
-          {route.page === "notifications" && <Notifications key={window.location.hash} dataVersion={dataVersion} />}
+          {route.page === "notifications" && (
+            <Notifications
+              key={window.location.hash}
+              dataVersion={dataVersion}
+              blocks={Boolean(health?.block_notifications)}
+            />
+          )}
           {route.page === "notification" && <NotificationDetail id={route.id} health={health} />}
           {route.page === "login" && <Login me={me} onSignedIn={setMe} />}
           {route.page === "compose" && <Compose key={route.query} query={route.query} health={health} />}
+          {route.page === "block" && <BlockDetail id={route.id} health={health} />}
+          {route.page === "block-compose" && <BlockCompose key={route.query} query={route.query} health={health} />}
         </main>
       </div>
     </div>

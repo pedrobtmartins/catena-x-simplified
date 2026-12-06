@@ -4,7 +4,8 @@ Three levels, each including the previous one:
 
 - ``discovery``: connector discovery of the partner's DSP endpoint (read-only);
 - ``catalog``: the partner's catalog offers a Digital Twin Registry asset and the notification
-  assets we need, in a Notification API version we speak (read-only);
+  assets we need, in a Notification API version we speak (read-only), and, with block
+  notifications on, the block notification assets in Block Notification API 2.0.0;
 - ``full``: negotiate for the registry asset and read one shell descriptor with the access token.
   This creates a contract negotiation and a transfer process in both connectors, so callers must
   ask for confirmation first.
@@ -27,9 +28,11 @@ from typing import Any, Protocol
 
 import requests
 
+from ..api_versions import BLOCK_NOTIFICATION_API_VERSIONS, NOTIFICATION_API_VERSIONS
 from ..notifications.messages import NotificationType
 from .edc import DCT_TYPE_KEY, DCT_TYPE_KEYS, ConnectorConsumer, EdcNegotiator, Partner, equals
 from .edc_trace import Exchange, edc_reason, install, recording
+from .notification_assets import BLOCK_ASSET_TYPES
 from .notifications import choose_offer, offers_in
 from .partners import DTR_ASSET_TYPE
 from .ports import DataspaceError
@@ -42,6 +45,13 @@ _ALERT, _INVESTIGATION = NotificationType.ALERT, NotificationType.INVESTIGATION
 NOTIFICATION_TYPES = {
     "supplier": (_INVESTIGATION.asset_type("receive"), _ALERT.asset_type("update")),
     "customer": (_ALERT.asset_type("receive"), _INVESTIGATION.asset_type("update")),
+}
+# With block notifications: a customer receives our block notifications and our updates of them
+# (cancel, close); a supplier receives our updates of its block notifications (cancel, and
+# PART_BLOCKED where agreed).
+BLOCK_NOTIFICATION_TYPES = {
+    "supplier": (BLOCK_ASSET_TYPES["update"],),
+    "customer": (BLOCK_ASSET_TYPES["receive"], BLOCK_ASSET_TYPES["update"]),
 }
 
 _SECRET = re.compile(
@@ -62,7 +72,9 @@ def scrub(text: str, limit: int = 500) -> str:
 class CheckStep:
     """One step of a connector check and how it went."""
 
-    key: str  # discovery | dtr_offer | notification:<dct:type name> | registry_access
+    # discovery | dtr_offer | notification:<dct:type name> | block:<dct:type name> |
+    # registry_access
+    key: str
     name: str
     status: str  # ok | warn | failed | skipped
     detail: str
@@ -181,14 +193,29 @@ def likely_cause(step: CheckStep, failed: Sequence[Exchange], reason: str | None
     return None
 
 
-def notification_types(roles: Sequence[str]) -> list[str]:
-    """``dct:type``s for these roles; a partner without known roles needs all four."""
+def notification_types(roles: Sequence[str], block_notifications: bool = False) -> list[str]:
+    """``dct:type``s for these roles; a partner without known roles needs all four. With
+    ``block_notifications``, also the block notification assets of those roles."""
     selected = roles or list(NOTIFICATION_TYPES)
-    return [t for role in selected for t in NOTIFICATION_TYPES[role]]
+    types = [t for role in selected for t in NOTIFICATION_TYPES[role]]
+    if block_notifications:
+        needed = {t for role in selected for t in BLOCK_NOTIFICATION_TYPES[role]}
+        types += [t for t in BLOCK_ASSET_TYPES.values() if t in needed]  # receive, then update
+    return types
 
 
 def _short(asset_type: str) -> str:
     return asset_type.rsplit("#", 1)[-1]
+
+
+def is_block_type(asset_type: str) -> bool:
+    return asset_type in BLOCK_ASSET_TYPES.values()
+
+
+def offer_step_key(asset_type: str) -> str:
+    """The step's key: ``block:<name>`` for a block notification asset (an optional use case,
+    judged on its own), ``notification:<name>`` for a quality notification asset."""
+    return f"{'block' if is_block_type(asset_type) else 'notification'}:{_short(asset_type)}"
 
 
 def dataset_ids(catalog: Any) -> list[str]:
@@ -254,7 +281,7 @@ class EdcHealthChecker:
             else:
                 steps.append(_skipped("dtr_offer", "Digital Twin Registry offer", "not reachable"))
                 steps.extend(
-                    _skipped(f"notification:{_short(t)}", _short(t), "not reachable")
+                    _skipped(offer_step_key(t), _short(t), "not reachable")
                     for t in notification_types
                 )
         if level == "full":
@@ -363,9 +390,11 @@ class EdcHealthChecker:
     def _notification_offer(
         self, edc: EdcNegotiator, partner: Partner, asset_type: str
     ) -> CheckStep:
-        key, name = f"notification:{_short(asset_type)}", _short(asset_type)
+        key, name = offer_step_key(asset_type), _short(asset_type)
+        block = is_block_type(asset_type)
+        versions = BLOCK_NOTIFICATION_API_VERSIONS if block else NOTIFICATION_API_VERSIONS
         try:
-            offers = offers_in(self._catalog_ids(edc, partner, asset_type))
+            offers = offers_in(self._catalog_ids(edc, partner, asset_type), versions)
         except DataspaceError as exc:
             return CheckStep(key, name, "failed", scrub(str(exc)))
         if not offers:
@@ -374,7 +403,8 @@ class EdcHealthChecker:
         if offer is None:
             offered = ", ".join(sorted({o.offered_version or "?" for o in offers}))
             return CheckStep(key, name, "warn", f"no compatible version (offered: {offered})")
-        return CheckStep(key, name, "ok", f"Notification API {offer.api_version}")
+        api = "Block Notification API" if block else "Notification API"
+        return CheckStep(key, name, "ok", f"{api} {offer.api_version}")
 
     def _registry_access(self, edc: EdcNegotiator, partner: Partner) -> CheckStep:
         name = "Registry access (EDR)"
@@ -458,7 +488,7 @@ class DirectHealthChecker:
                     CheckStep("dtr_offer", "Partner registry", "ok" if ok else "failed", detail)
                 )
             steps.extend(
-                _skipped(f"notification:{_short(t)}", _short(t), "no catalog without an EDC")
+                _skipped(offer_step_key(t), _short(t), "no catalog without an EDC")
                 for t in notification_types
             )
         if level == "full":

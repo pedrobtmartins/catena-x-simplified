@@ -1,7 +1,8 @@
 """Connectivity checks of direct partners, recorded per run.
 
 Which notification assets a partner must offer follows from its roles in the own BoM/usage
-data (see ``dataspace.health.NOTIFICATION_TYPES``).
+data (see ``dataspace.health.NOTIFICATION_TYPES``, and ``BLOCK_NOTIFICATION_TYPES`` with block
+notifications on).
 """
 
 from __future__ import annotations
@@ -23,17 +24,24 @@ log = logging.getLogger(__name__)
 # Steps about the quality notification offers. They belong to another use case: a partner without
 # them still has a working connector, so they never change the connector's status.
 NOTIFICATION_PREFIX = "notification:"
+# Steps about the block notification offers: optional in the KIT, judged on their own; they
+# change neither the connector's status nor the quality notifications'.
+BLOCK_PREFIX = "block:"
 
 
 def is_notification_step(step: Any) -> bool:
     return str(step.key).startswith(NOTIFICATION_PREFIX)
 
 
+def is_block_step(step: Any) -> bool:
+    return str(step.key).startswith(BLOCK_PREFIX)
+
+
 def overall_status(steps: Sequence[Any]) -> str:
     """The connector's status from its own steps (discovery, registry offer, EDR access):
     failed, degraded (a warning), skipped (development mode) or healthy. Works on stored steps
     too, so older checks are judged the same way."""
-    steps = [step for step in steps if not is_notification_step(step)]
+    steps = [step for step in steps if not (is_notification_step(step) or is_block_step(step))]
     if any(step.status == "failed" for step in steps):
         return "failed"
     if any(step.status == "warn" for step in steps):
@@ -49,7 +57,15 @@ def notifications_status(steps: Sequence[Any]) -> str:
     """Whether the partner's connector offers the quality notification assets this company
     needs: ready, incomplete (one missing, failed or in an incompatible version) or unchecked
     (not part of the check, or not reachable)."""
-    steps = [step for step in steps if is_notification_step(step)]
+    return _offers_status([step for step in steps if is_notification_step(step)])
+
+
+def block_notifications_status(steps: Sequence[Any]) -> str:
+    """The same for the block notification assets (checked only with block notifications on)."""
+    return _offers_status([step for step in steps if is_block_step(step)])
+
+
+def _offers_status(steps: Sequence[Any]) -> str:
     if not steps or all(step.status == "skipped" for step in steps):
         return "unchecked"
     if all(step.status == "ok" for step in steps):
@@ -69,14 +85,17 @@ class PartnerHealth:
         own_bpnl: str,
         configured_connectors: Mapping[str, str] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        block_notifications: bool = False,
     ):
         """``configured_connectors``: BPNL → DSP address from the settings; an address stored
-        for the partner (set through the API) takes precedence."""
+        for the partner (set through the API) takes precedence. ``block_notifications``: also
+        check the partners' block notification assets."""
         self._checker = checker
         self._session_factory = session_factory
         self._own_bpnl = own_bpnl
         self._configured = dict(configured_connectors or {})
         self._clock = clock
+        self._block_notifications = block_notifications
 
     def _partners(self) -> dict[str, tuple[list[str], str | None]]:
         """BPNL → (roles, connector address) of every known direct partner."""
@@ -121,7 +140,11 @@ class PartnerHealth:
     ) -> PartnerCheckRow:
         started_at = self._clock()
         if address:
-            steps = self._checker.check(Partner(bpnl, address), level, notification_types(roles))
+            steps = self._checker.check(
+                Partner(bpnl, address),
+                level,
+                notification_types(roles, self._block_notifications),
+            )
         else:
             steps = [
                 CheckStep(

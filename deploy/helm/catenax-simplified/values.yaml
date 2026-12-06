@@ -18,6 +18,7 @@ config:
   # CXS_EDC_MANAGEMENT_URL: "http://edc-controlplane:8081"
   # CXS_EDC_MANAGEMENT_PATH: "/management"
   # CXS_NOTIFICATION_BASE_URL: "http://catenax-simplified:8000"   # how our EDC's data plane reaches us
+  # CXS_BLOCK_NOTIFICATIONS: "true"   # block notifications (optional in the KIT; off by default)
   # CXS_ACCEPTED_POLICIES: '[...]'
   # CXS_PARTNER_CONNECTORS: '{"BPNL…": "https://edc.partner/api/v1/dsp"}'
   # CXS_CENTRAL_IDP_URL: https://centralidp.example/auth/          # + CXS_CENTRAL_IDP_CLIENT_ID; secret below

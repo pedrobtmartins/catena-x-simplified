@@ -17,18 +17,20 @@ decisions, [architecture.md](architecture.md); for conventions, setup and checks
 | `storage/` | Tables (`tables.py`), repositories (`repository.py`), engine and migrations at startup (`db.py`); migrations in `migrations/` | SQLAlchemy |
 | `traceability/` | Own-twin sync, partner sync, one-level tree, partner checks, data checks | `dataspace` interfaces, `storage` |
 | `notifications/` | Quality notifications: payloads of both API versions (`messages.py`), the KIT state model (`states.py`), the service (`service.py`) | `dataspace` interfaces, `storage` |
+| `block_notifications/` | Block notifications (API 2.0.0): payloads and their validation (`messages.py`), the block information of our parts from our data and the user's values (`compose.py`), who may change what (`states.py`, one rule set for our updates and partners'), the service (`service.py`) | `dataspace` interfaces, `storage`, `notifications` (errors) |
+| `api_versions.py` | The notification APIs' versions we speak and version matching; imports nothing from the app, so `dataspace` and the domain packages can both use it | — |
 | `admin/` | Admin login, encrypted settings entered in the UI | `storage` |
 | `api/` | FastAPI app and `Runtime` (`app.py`), schemas, notification endpoints, admin endpoints | everything above |
 | `wiring.py` | Builds the adapters from the settings (`build_*`) | everything above |
 
-Domain code (`traceability`, `notifications`) only sees interfaces (`TwinRegistry`,
+Domain code (`traceability`, `notifications`, `block_notifications`) only sees interfaces (`TwinRegistry`,
 `SubmodelReader`, `PartnerDataClient`, `NotificationSender`, `PartnerHealthChecker`). The
 concrete classes are chosen in `wiring.py`, so tests and development mode swap them freely.
 
 ### Web UI (`web/src/`)
 
 One file per page (`PartList`, `PartDetail`, `Notifications`, `NotificationDetail`, `Compose`,
-`Partners`, `SyncHistory`, `Setup`, `Login`), a few shared parts (`ui.tsx`, `icons.tsx`,
+`BlockDetail`, `BlockCompose`, `Partners`, `SyncHistory`, `Setup`, `Login`), a few shared parts (`ui.tsx`, `icons.tsx`,
 `DataChecks.tsx`, `PartnerHealth.tsx`, `ConnectorOverview.tsx`, `Checklist.tsx`,
 `ConfigEditor.tsx`), the shell and routing in `App.tsx`, and the API client and types in
 `api.ts`. Styles are plain CSS in `styles.css`, with the colour tokens on `:root`. React only, no

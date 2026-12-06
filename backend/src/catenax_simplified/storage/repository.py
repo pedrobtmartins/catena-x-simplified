@@ -3,7 +3,7 @@ caller's session (the caller commits).
 
 ``PartRepository`` holds parts and their one-level relations and answers the questions the
 UI asks of them (tree, counts, partners, data checks); the other repositories keep
-partners, connector checks, sync runs and notifications.
+partners, connector checks, sync runs, quality notifications and block notifications.
 """
 
 from __future__ import annotations
@@ -17,6 +17,9 @@ from sqlalchemy.orm import Session
 
 from ..aspects import Part, Relations
 from .tables import (
+    BlockMessageRow,
+    BlockNotificationRow,
+    BlockPartRow,
     NotificationMessageRow,
     NotificationRow,
     PartnerCheckRow,
@@ -572,3 +575,159 @@ class NotificationRepository:
             if direction == "inbound" and status == "RECEIVED":
                 result["inbound_new"] += count
         return result
+
+
+class BlockNotificationRepository:
+    """Block notifications (both directions), their parts and the log of messages exchanged."""
+
+    def __init__(self, session: Session):
+        self._session = session
+
+    def add(self, row: BlockNotificationRow, parts: Sequence[BlockPartRow]) -> BlockNotificationRow:
+        """Stores a notification and its parts; the parts get the notification's key fields."""
+        self._session.add(row)
+        self._session.flush()
+        for part in parts:
+            part.notification_pk = row.id
+            part.direction = row.direction
+            part.partner_bpnl = row.partner_bpnl
+            part.problem_id = row.problem_id
+            self._session.add(part)
+        self._session.flush()
+        return row
+
+    def get(self, pk: int) -> BlockNotificationRow | None:
+        return self._session.get(BlockNotificationRow, pk)
+
+    def delete(self, row: BlockNotificationRow) -> None:
+        """Removes a notification with its parts and messages (a discarded draft)."""
+        for model in (BlockPartRow, BlockMessageRow):
+            self._session.execute(delete(model).where(model.notification_pk == row.id))
+        self._session.delete(row)
+
+    def get_many(self, pks: Collection[int]) -> dict[int, BlockNotificationRow]:
+        rows = self._session.scalars(
+            select(BlockNotificationRow).where(BlockNotificationRow.id.in_(list(pks)))
+        ).all()
+        return {row.id: row for row in rows}
+
+    def by_first_message(self, partner_bpnl: str, message_id: str) -> BlockNotificationRow | None:
+        """The notification with this partner whose first message has this ``messageId``."""
+        return self._session.scalar(
+            select(BlockNotificationRow).where(
+                BlockNotificationRow.partner_bpnl == partner_bpnl,
+                BlockNotificationRow.message_id == message_id,
+            )
+        )
+
+    def by_problem(self, partner_bpnl: str, problem_id: str) -> Sequence[BlockNotificationRow]:
+        """The notifications with this partner about this problem, oldest first."""
+        return self._session.scalars(
+            select(BlockNotificationRow)
+            .where(
+                BlockNotificationRow.partner_bpnl == partner_bpnl,
+                BlockNotificationRow.problem_id == problem_id,
+            )
+            .order_by(BlockNotificationRow.id)
+        ).all()
+
+    def parts(self, pk: int) -> Sequence[BlockPartRow]:
+        """The parts of one notification, in the order they were listed."""
+        return self._session.scalars(
+            select(BlockPartRow).where(BlockPartRow.notification_pk == pk).order_by(BlockPartRow.id)
+        ).all()
+
+    def blocks(
+        self, partner_bpnl: str, problem_id: str, part_keys: Collection[str]
+    ) -> Sequence[BlockPartRow]:
+        """Every block of these parts (by ``part_key``) with this partner about this problem, in
+        either direction, oldest first."""
+        if not part_keys:
+            return []
+        return self._session.scalars(
+            select(BlockPartRow)
+            .where(
+                BlockPartRow.partner_bpnl == partner_bpnl,
+                BlockPartRow.problem_id == problem_id,
+                BlockPartRow.part_key.in_(list(part_keys)),
+            )
+            .order_by(BlockPartRow.id)
+        ).all()
+
+    def message_seen(self, partner_bpnl: str, message_id: str) -> bool:
+        """Whether a message with this ``messageId`` was already received from the partner."""
+        return (
+            self._session.scalar(
+                select(BlockMessageRow.id)
+                .where(
+                    BlockMessageRow.partner_bpnl == partner_bpnl,
+                    BlockMessageRow.message_id == message_id,
+                    BlockMessageRow.direction == "inbound",
+                )
+                .limit(1)
+            )
+            is not None
+        )
+
+    def list(
+        self,
+        *,
+        direction: str | None = None,
+        open_only: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[Sequence[BlockNotificationRow], int]:
+        """A page of block notifications, most recently updated first (as the quality
+        notifications' list), and the total."""
+        query = select(BlockNotificationRow)
+        if direction:
+            query = query.where(BlockNotificationRow.direction == direction)
+        if open_only:
+            query = query.where(BlockNotificationRow.status != "CLOSED")
+        total = self._session.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = self._session.scalars(
+            query.order_by(BlockNotificationRow.updated_at.desc(), BlockNotificationRow.id.desc())
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return rows, total
+
+    def part_counts(self, pks: Collection[int]) -> dict[int, dict[str, int]]:
+        """Per notification: how many of its parts have each block status."""
+        counts: dict[int, dict[str, int]] = {pk: {} for pk in pks}
+        if not pks:
+            return counts
+        rows = self._session.execute(
+            select(BlockPartRow.notification_pk, BlockPartRow.block_status, func.count())
+            .where(BlockPartRow.notification_pk.in_(list(pks)))
+            .group_by(BlockPartRow.notification_pk, BlockPartRow.block_status)
+        ).all()
+        for pk, status, count in rows:
+            counts[pk][status] = count
+        return counts
+
+    def counts(self) -> dict[str, int]:
+        """Open block notifications per direction, and received ones not acknowledged yet (the
+        same counts as the quality notifications')."""
+        rows = self._session.execute(
+            select(BlockNotificationRow.direction, BlockNotificationRow.status, func.count())
+            .where(BlockNotificationRow.status != "CLOSED")
+            .group_by(BlockNotificationRow.direction, BlockNotificationRow.status)
+        ).all()
+        result = {"inbound_open": 0, "outbound_open": 0, "inbound_new": 0}
+        for direction, status, count in rows:
+            result[f"{direction}_open"] += count
+            if direction == "inbound" and status == "RECEIVED":
+                result["inbound_new"] += count
+        return result
+
+    def log(self, message: BlockMessageRow) -> None:
+        self._session.add(message)
+
+    def messages(self, pk: int) -> Sequence[BlockMessageRow]:
+        """The messages sent and received for a notification, oldest first."""
+        return self._session.scalars(
+            select(BlockMessageRow)
+            .where(BlockMessageRow.notification_pk == pk)
+            .order_by(BlockMessageRow.at, BlockMessageRow.id)
+        ).all()

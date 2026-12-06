@@ -236,6 +236,7 @@ def build_asset_publisher(settings: Settings) -> NotificationAssetPublisher | No
         else None,
         access_permissions=settings.notification_access_policy or None,
         usage_permissions=settings.notification_usage_policy or None,
+        block_notifications=settings.block_notifications,
     )
 
 

@@ -7,7 +7,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy import (
+    text as sql_text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -102,6 +114,11 @@ class PartnerRow(Base):
     twins_missing: Mapped[int] = mapped_column(default=0)
     # Partner syncs that failed in a row; the periodic sync tries such a partner less often.
     consecutive_failures: Mapped[int] = mapped_column(default=0, server_default="0")
+    # The partner agreed to be told when we blocked parts it asked us to block (PART_BLOCKED).
+    # The KIT requires this agreement before such feedback is sent; off until set.
+    block_feedback_agreed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
 
 
 class PartnerSyncRunRow(Base):
@@ -185,6 +202,103 @@ class NotificationMessageRow(Base):
     message_id: Mapped[str] = mapped_column(String(64), index=True)
     status: Mapped[str | None] = mapped_column(String(16))
     information: Mapped[str | None] = mapped_column(String(1000))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class BlockNotificationRow(Base):
+    """A block notification exchanged with one direct partner: the first message (``receive``)
+    with its parts. The API has no notification ID; the first message's ``messageId`` stands for
+    the notification, and updates find its parts by ``problem_id`` and Catena-X ID.
+    """
+
+    __tablename__ = "block_notifications"
+    __table_args__ = (
+        UniqueConstraint("direction", "partner_bpnl", "message_id", name="uq_block_notification"),
+        Index("ix_block_notifications_problem", "partner_bpnl", "problem_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    # messageId of the first message, which created the notification on both sides.
+    message_id: Mapped[str] = mapped_column(String(64))
+    direction: Mapped[str] = mapped_column(String(16), index=True)  # outbound | inbound
+    partner_bpnl: Mapped[str] = mapped_column(String(32))
+    # The customer's reference of the problem, exactly as entered; compared as is.
+    problem_id: Mapped[str] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    problem_description: Mapped[str | None] = mapped_column(String(1000))
+    sent_at: Mapped[str | None] = mapped_column(String(64))
+    expected_response_by: Mapped[str | None] = mapped_column(String(64))
+    related_message_id: Mapped[str | None] = mapped_column(String(64))
+    # Block Notification API version used on the wire.
+    api_version: Mapped[str | None] = mapped_column(String(16))
+    # Why the last delivery of a draft failed (sending only).
+    last_error: Mapped[str | None] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BlockPartRow(Base):
+    """One part of a block notification and its block status. ``direction``, ``partner_bpnl``
+    and ``problem_id`` repeat the notification's, so that at most one block per part, problem
+    and partner is ACTIVE (a partial unique index).
+    """
+
+    __tablename__ = "block_parts"
+    __table_args__ = (
+        UniqueConstraint("notification_pk", "part_key", name="uq_block_part"),
+        Index("ix_block_parts_lookup", "partner_bpnl", "problem_id", "part_key"),
+        Index(
+            "uq_block_parts_active",
+            "direction",
+            "partner_bpnl",
+            "problem_id",
+            "part_key",
+            unique=True,
+            sqlite_where=sql_text("block_status = 'ACTIVE'"),
+            postgresql_where=sql_text("block_status = 'ACTIVE'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    notification_pk: Mapped[int] = mapped_column(index=True)
+    direction: Mapped[str] = mapped_column(String(16))
+    partner_bpnl: Mapped[str] = mapped_column(String(32))
+    problem_id: Mapped[str] = mapped_column(String(255))
+    # The Catena-X ID as the partner wrote it, and as compared (urn:uuid:, lower case).
+    catenax_id: Mapped[str] = mapped_column(String(255))
+    part_key: Mapped[str] = mapped_column(String(255))
+    block_status: Mapped[str] = mapped_column(String(16))
+    # The part's entry of blockInformations as sent or received (all its block information).
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Sending only: where each value came from (our data, or the user for all parts or for this
+    # part), by field name.
+    sources: Mapped[dict[str, str] | None] = mapped_column(JSON)
+    # We set PART_BLOCKED here without telling the partner (no feedback agreed): for the partner
+    # the part is still ACTIVE, and its updates are judged so.
+    local_only: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BlockMessageRow(Base):
+    """Every block notification message sent or received, as exchanged: one row per notification
+    it concerns (an update may change parts of several notifications about one problem).
+    """
+
+    __tablename__ = "block_messages"
+    __table_args__ = (Index("ix_block_messages_message", "partner_bpnl", "message_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    notification_pk: Mapped[int] = mapped_column(index=True)
+    direction: Mapped[str] = mapped_column(String(16))  # outbound | inbound
+    operation: Mapped[str] = mapped_column(String(16))  # receive | update
+    partner_bpnl: Mapped[str] = mapped_column(String(32))
+    message_id: Mapped[str] = mapped_column(String(64))
+    notification_status: Mapped[str | None] = mapped_column(String(16))
+    # problemDescription of a receive, updateReason of an update.
+    text: Mapped[str | None] = mapped_column(String(1000))
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 

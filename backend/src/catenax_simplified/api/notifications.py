@@ -61,7 +61,9 @@ def _check_api_key(request: Request, x_api_key: str | None) -> None:
         raise HTTPException(status_code=401, detail="missing or wrong X-Api-Key")
 
 
-async def _kit_call(request: Request, x_api_key: str | None, handler) -> None:
+async def kit_call(request: Request, x_api_key: str | None, handler) -> None:
+    """Runs a partner's call of a KIT notification endpoint: checks the API key, reads the JSON
+    body and hands it to ``handler``; a ``NotificationError`` becomes its HTTP status."""
     _check_api_key(request, x_api_key)
     try:
         body = await request.json()
@@ -81,7 +83,7 @@ async def receive(
     request: Request, service: ServiceDep, x_api_key: Annotated[str | None, Header()] = None
 ) -> Response:
     """A partner sends a new quality alert or investigation (Notification API 1.2.1/2.0.0)."""
-    await _kit_call(request, x_api_key, service.receive)
+    await kit_call(request, x_api_key, service.receive)
     return Response(status_code=201)
 
 
@@ -90,7 +92,7 @@ async def update(
     request: Request, service: ServiceDep, x_api_key: Annotated[str | None, Header()] = None
 ) -> Response:
     """A partner changes the status of a quality alert or investigation."""
-    await _kit_call(request, x_api_key, service.update)
+    await kit_call(request, x_api_key, service.update)
     return Response(status_code=200)
 
 

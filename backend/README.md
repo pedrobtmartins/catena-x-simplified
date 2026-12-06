@@ -9,6 +9,7 @@ src/catenax_simplified/
   dataspace/      ports + DTR (Tractus-X SDK), submodel access, EDC: partner reads,
                   notification sending, publishing our notification assets
   notifications/  quality notification payloads (API 1.2.1/2.0.0), state model, service
+  block_notifications/  block notification payloads (API 2.0.0), composing, state rules, service
   storage/        local cache and notification log (SQLAlchemy; SQLite or Postgres)
   migrations/     database migrations (Alembic), applied at startup
   traceability/   own-twin and partner sync, one-level as-built tree
@@ -69,9 +70,10 @@ started from. [`.env.example`](.env.example) lists them all with comments; see a
 | `CXS_BP_EXPLORER_BPNL`          | BPN of the explorer's connector (default `BPNLCOFINITYEZFA`, Cofinity-X) |
 | `CXS_BP_EXPLORER_ASSET_ID`      | The asset to negotiate for; needed only if the explorer's catalog offers us more than one |
 | `CXS_NOTIFICATION_BASE_URL`     | Where our EDC's data plane reaches this app; with an EDC, the notification assets are published at startup |
-| `CXS_NOTIFICATION_API_KEY`      | Required as `X-Api-Key` on `/api/qualitynotifications/*`; also put in the assets' data address |
+| `CXS_NOTIFICATION_API_KEY`      | Required as `X-Api-Key` on `/api/qualitynotifications/*` and `/api/blocknotifications/*`; also put in the assets' data address |
 | `CXS_NOTIFICATION_ACCESS_POLICY`, `CXS_NOTIFICATION_USAGE_POLICY` | JSON ODRL permissions of the notification assets; defaults: active membership / `DataExchangeGovernance:1.0` + `cx.core.qualityNotifications:1` |
 | `CXS_NOTIFICATION_ASSET_PREFIX` | Prefix of the asset, policy and contract IDs (default `cxs-qualitynotification`) |
+| `CXS_BLOCK_NOTIFICATIONS`       | Block notifications (KIT Block Notification API 2.0.0), sending and receiving; `false` (default) hides them in the UI, publishes no block assets, answers `404` on `/api/blocknotifications/*` and `503` on `/api/blocks` |
 | `CXS_DEV_DIRECT`                | **Development only.** Reach partners without EDCs: notifications are posted to the partner apps (`CXS_PARTNER_CONNECTORS` = their base URLs), partner twins read from `CXS_DEV_PARTNER_DTRS` (BPNL → DTR URL with API path). Never in a dataspace |
 | `CXS_SYNC_TWIN_IDS`             | Load only these own twins, e.g. to test with a few vehicles of a registry with millions of twins: AAS IDs (or globalAssetIds) one per line, or any text containing them — every `urn:uuid:…` is taken, so a CSV can be pasted (also on the Setup page, at most 10,000). Own children in their bills of material are loaded too; the cache then holds only this subset. Empty: the whole DTR |
 | `CXS_DSP_DEFAULT_PATH`          | Added to a connector endpoint discovery returns without a path (default `/api/v1/dsp`; empty adds nothing) |
@@ -147,7 +149,7 @@ ignored, and the Setup page asks for them again.
 | GET    | `/api/sync/last`             | Report of the last sync                       |
 | GET    | `/api/sync/runs`             | Recorded sync runs, newest first (`limit`)    |
 | GET    | `/api/partners`              | Direct partners (from own BoM/usage relations): roles, linked twins, cached parts, connector, last sync |
-| PUT    | `/api/partners/{bpnl}`       | Add a partner, or set its name and DSP connector address |
+| PUT    | `/api/partners/{bpnl}`       | Add a partner, or set its name, DSP connector address or block feedback agreement (`block_feedback_agreed`) |
 | DELETE | `/api/partners/{bpnl}`       | Forget what was set for a partner; one found in own twins stays listed |
 | GET    | `/api/partners/{bpnl}/discovery` | DSP endpoints registered for a BPNL in the discovery services (nothing is stored) |
 | GET    | `/api/auth/me`               | Whether the admin login is set up and who is signed in |
@@ -173,13 +175,26 @@ ignored, and the Setup page asks for them again.
 | POST   | `/api/notifications/{id}/send` | Send a draft through the EDC                |
 | POST   | `/api/notifications/{id}/status` | Change the status (sent to the partner as an update) |
 | POST   | `/api/notifications/assets`  | Publish the notification assets in our EDC again |
+| GET    | `/api/blocks`                | Block notifications, inbox/outbox (`direction`, `open_only`, `limit`, `offset`), each with its parts per block status |
+| GET    | `/api/blocks/summary`        | Open block notifications per direction; received ones not yet acknowledged |
+| POST   | `/api/blocks/plan`           | For own parts: the customer(s) from our data, what our data gives per part, what the user must give, problem ID suggestions (the customer's investigations), problems |
+| POST   | `/api/blocks`                | Create a block notification (a draft; `send: true` sends it): our parts, `problem_id`, `problem_description`, `values` for all parts, `exceptions` per part; `422` lists every problem (`detail.problems`) |
+| GET    | `/api/blocks/{id}`           | A block notification with its parts (block status, block information, where each sent value came from), message log and the actions allowed |
+| POST   | `/api/blocks/{id}/send`      | Send a draft to the customer's `ReceiveBlockNotification` asset (2.0.0) |
+| POST   | `/api/blocks/{id}/update`    | Set parts to `PART_BLOCKED` (receiver) or `CANCELED` (either side), or `close` (sender); sent as an update |
+| DELETE | `/api/blocks/{id}`           | Discard a draft |
 
-Partners call the Traceability KIT's Notification API through our EDC:
+The `/api/blocks` endpoints answer `503` unless `CXS_BLOCK_NOTIFICATIONS` is on.
+
+Partners call the Traceability KIT's Notification API (and, with block notifications on, the Block
+Notification API) through our EDC:
 
 | Method | Path                                 | Description                           |
 |--------|--------------------------------------|---------------------------------------|
 | POST   | `/api/qualitynotifications/receive`  | New alert or investigation → `201` (`400` malformed, `409` duplicate, `422` not for us) |
 | POST   | `/api/qualitynotifications/update`   | Status update → `200` (`404` unknown, `422` not allowed by the state model) |
+| POST   | `/api/blocknotifications/receive`    | New block notification → `201` (`400` malformed, `405` a `messageId` received before, `422` not for us, a part not ACTIVE or already ACTIVE for the problem); parts unknown locally are accepted |
+| POST   | `/api/blocknotifications/update`     | Block statuses of parts, or the notification's status → `201` (`400`, `405`, `422` refused as a whole, naming every part that failed); `404` on both while block notifications are off |
 
 Partner sync reads only the twins own parts are linked to (one level) and only their
 SerialPart/Batch/JustInSequencePart submodels — never a partner's BoM or usage. Contract agreements and access tokens
@@ -196,8 +211,21 @@ received notification can be forwarded one hop: its forward plan derives the nex
 affected own parts) and the new notification is linked to it locally. We publish 8 assets
 (receive/update × alert/investigation × 1.2.1/2.0.0), all served by the same two endpoints.
 
+Block notifications (with `CXS_BLOCK_NOTIFICATIONS`): we publish 2 more assets,
+`ReceiveBlockNotification` and `UpdateBlockNotification` in 2.0.0 with the same policies, served by
+`/api/blocknotifications/*`, and send to partners' assets of those types in 2.0.0 only (a 1.0.0
+offer is never negotiated). A block is identified per part by the partner, the `problemId` (the
+customer's reference, compared exactly) and the part's Catena-X ID, with at most one ACTIVE block
+per such key. The block information we send is made of our data (Catena-X ID, customer part ID,
+local identifiers, production date) and what the user enters, nothing else. Who may set which
+block status is checked the same way for our updates and for partners': the receiver sets
+`PART_BLOCKED` (told to the partner only if `block_feedback_agreed`, else kept locally),
+either side `CANCELED`, only the sender closes, no status goes back and no update sets `ACTIVE`.
+
 Partner health checks are cumulative: `discovery` resolves the partner's connector, `catalog`
-also looks for the DTR offer and the notification offers we need for the partner's roles, and
+also looks for the DTR offer and the notification offers we need for the partner's roles (with
+block notifications on, also its block notification offers, reported apart as
+`block_notifications`), and
 `full` also negotiates the DTR and reads one shell descriptor through the EDR. `full` creates
 negotiation and transfer state in both connectors, so it needs `confirm_state_change: true`
 (else `409`). Only one check runs at a time (`409` while busy); `503` when no checker is

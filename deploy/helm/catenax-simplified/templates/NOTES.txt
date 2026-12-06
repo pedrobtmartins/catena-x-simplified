@@ -4,4 +4,5 @@ catena-x-simplified ({{ .Values.config.CXS_OWN_BPNL }}) is starting.
   open http://localhost:8000
 
 Health and configuration: GET /api/health. The notification endpoints
-(/api/qualitynotifications/*) must only be reachable through your EDC's data plane.
+(/api/qualitynotifications/*, /api/blocknotifications/*) must only be reachable through your EDC's
+data plane.

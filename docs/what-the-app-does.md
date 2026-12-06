@@ -12,7 +12,8 @@ contain it, which customers must I warn, which supplier must investigate?"* for 
 It reads the company's own parts from its Digital Twin Registry (DTR) into a local database,
 links each part one level up and down (its components and the customers it went to), reads the
 matching parts of its **direct** partners through the company's EDC, and exchanges **quality
-alerts and investigations** with those partners following the KIT. It never walks the supply
+alerts and investigations** — and, when switched on, **block notifications** — with those partners
+following the KIT. It never walks the supply
 chain beyond the direct partners: a deeper level is reached when the partner forwards the
 notification, hop by hop, with its own copy of the app or any other KIT-compliant application.
 
@@ -139,7 +140,8 @@ real work, at three cumulative levels:
 
 1. **Discovery**: the partner's connector is found and answers with its DSP address and protocol.
 2. **Catalog**: it offers a DTR and the notification assets this partner needs (with a warning for
-   an incompatible Notification API version).
+   an incompatible Notification API version); with block notifications on, also its block
+   notification assets in 2.0.0, reported on their own, as they are optional in the KIT.
 3. **Full**: negotiates the DTR and reads one shell descriptor through the access token. This
    creates contracts in both connectors, so it asks for confirmation.
 
@@ -178,7 +180,41 @@ send to the partner, with those details.
   previous and next hop.
 - Every message sent or received is kept in the notification's log.
 
-### 6. Is set up in the browser
+### 6. Exchanges block notifications (optional, off by default)
+
+*UI: **Notifications** (next to alerts and investigations), **Send block notification** on an own
+part, block notification detail, **Partners** (feedback agreement) · API: `/api/blocks…` · KIT
+endpoints: `/api/blocknotifications/receive`, `/update` · setting: `CXS_BLOCK_NOTIFICATIONS`*
+
+A block notification asks a customer to block or sort out parts the company delivered, part by
+part (Block Notification API **2.0.0**; 1.0.0 is not compatible and never used).
+
+- **Sending**: the user starts from an own part and can add more. The customer is the one the
+  company's data says received them (usage relations), never a typed BPNL; when the parts went to
+  several customers, the user picks one of those. Each part's block information is made of
+  **the company's data** (Catena-X ID, customer part ID, local identifiers, production date) and
+  **what the user fills in** (where the parts were delivered from as a BPNA, lot size, delivery
+  note, package, delivery place and date, quantities, and optional fields), once for all parts with
+  exceptions per part; the form marks which is which. Nothing else is filled in: a missing value is
+  refused with a sentence saying which value is missing for which parts. The **problem ID** is the
+  customer's reference of the problem: the user enters it, with the investigations that customer
+  sent as suggestions. A draft can be sent or discarded; an expected response date must be after
+  the sending time.
+- **Receiving**: partners' block notifications are accepted even for parts unknown locally (parts
+  to block are often still in stock); the detail shows what is needed to find them physically
+  (customer part ID, local identifiers, delivery note, package, position).
+- **Per part**, the receiver answers *blocked* or *canceled*; the sender can cancel parts and
+  close the notification. No block status goes back; to block a part again the sender sends a new
+  block notification. Closing does not cancel anything: parts still to block stay blocked.
+- **Blocked** is only told to the sender if the two companies agreed on that feedback beforehand,
+  as the KIT requires (the partner's *block feedback agreed*, off by default, set on the Partners
+  page or on the notification). Otherwise it is kept in the app and shown as *kept here, not
+  sent*. *Canceled* is always sent.
+- The same rules decide who may change what when the company sends an update and when a partner
+  sends one; an update applies completely or not at all. Every message is kept in the
+  notification's log.
+
+### 7. Is set up in the browser
 
 *UI: **Setup** · API: `/api/setup/config`, `/api/setup/policies`, `/api/setup/connection-tests`, `/api/auth/…`*
 
@@ -220,9 +256,14 @@ send to the partner, with those details.
 
 ## What has been verified
 
-- **Automated tests** (252) on every change, including every official example payload of the
-  supported aspect models and a quality alert passed through three companies, each with its own
-  database.
+- **Automated tests** (over 600) on every change, including every official example payload of the
+  supported aspect models, a quality alert passed through three companies, each with its own
+  database, and a block notification between two companies (each with its own database) that is
+  sent, blocked, canceled and closed, every payload validated against the KIT's official
+  Block Notification API specification.
+- **Block notifications** were also exercised in a browser on the three-company demo
+  (development mode, without EDCs): creating, sending, answering per part, cancelling and
+  closing.
 - **Tractus-X umbrella lab** (26.03, local Kubernetes), three companies each with its own EDC,
   DTR, submodel server and app: every app syncs its own twins and reads its direct partners'
   twins through the EDCs, the full connector check is healthy for every partner, and a quality
@@ -233,12 +274,21 @@ send to the partner, with those details.
   registry, reading every submodel through the company's own EDC, with no problems, in
   7.5 minutes. This was a test, not a production deployment.
 
-Not verified yet: notifications with a real partner outside the lab — that is the pilot.
+Not verified yet: notifications with a real partner outside the lab — that is the pilot — and block
+notifications through real EDCs (neither in the umbrella lab nor with a partner).
 
 ## Not (yet) included
 
-- Block notifications and the KIT's quality tasks / ZeroKmFailure (phase 4).
+- The KIT's quality tasks / ZeroKmFailure (phase 4).
+- Block notifications, known limits:
+  - a *blocked* answer kept in the app because no feedback was agreed is not sent later, when the
+    agreement is set afterwards;
+  - the receiver has no separate *acknowledge*; its first answer acknowledges the notification;
+  - block notifications are not forwarded to the next hop, unlike quality notifications;
+  - not yet tested through real EDCs.
 - Release 26.09 (EDC 0.13, `industry_core` models as the default); reading `industry_core` v4
   is already supported.
 - Contracts and tokens kept across restarts; single sign-on with the company's identity
   provider; checking a notification's sender against the contract's BPNL.
+
+Each of these has an issue in the [roadmap](../ROADMAP.md).

@@ -1,9 +1,11 @@
 """Publishing our notification endpoints as assets in our own EDC (Traceability KIT).
 
 One asset per ``dct:type`` and Notification API version we accept (4 types x 1.2.1/2.0.0), all
-pointing to the same two endpoints: the parser reads both versions. Each asset gets a contract
-definition with the configured access and usage policies. Publishing is idempotent: existing
-entries are updated.
+pointing to the same two endpoints: the parser reads both versions. With block notifications,
+also ``ReceiveBlockNotification`` and ``UpdateBlockNotification`` in Block Notification API
+2.0.0, pointing to their own two endpoints; the KIT has them use the same usage policy. Each
+asset gets a contract definition with the configured access and usage policies. Publishing is
+idempotent: existing entries are updated.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ from typing import Any, Protocol
 
 from tractusx_sdk.dataspace.models.connector.model_factory import ModelFactory
 
-from ..notifications.messages import API_VERSIONS, NotificationType
+from ..api_versions import BLOCK_NOTIFICATION_API_VERSIONS as BLOCK_API_VERSIONS
+from ..api_versions import NOTIFICATION_API_VERSIONS as API_VERSIONS
+from ..notifications.messages import NotificationType
 from .edc import ASSET_ID_KEY
 from .ports import DataspaceError
 
@@ -93,11 +97,34 @@ def notification_assets(base_url: str, prefix: str) -> list[NotificationAsset]:
     return assets
 
 
+BLOCK_ASSET_TYPES = {
+    "receive": "https://w3id.org/catenax/taxonomy#ReceiveBlockNotification",
+    "update": "https://w3id.org/catenax/taxonomy#UpdateBlockNotification",
+}
+
+
+def block_notification_assets(base_url: str, prefix: str) -> list[NotificationAsset]:
+    """The Block Notification API's assets: receive and update, in each version we accept
+    (2.0.0 only; 1.0.0 is not compatible)."""
+    base = base_url.rstrip("/")
+    return [
+        NotificationAsset(
+            asset_id=f"{prefix}-{operation}-block-{version}",
+            dct_type=dct_type,
+            version=version,
+            url=f"{base}/api/blocknotifications/{operation}",
+        )
+        for operation, dct_type in BLOCK_ASSET_TYPES.items()
+        for version in BLOCK_API_VERSIONS
+    ]
+
+
 class NotificationAssetPublisher:
     """Publishes the eight notification assets (receive and update, alert and investigation,
     Notification API 1.2.1 and 2.0.0) in the own EDC with the KIT's access and usage
-    policies, pointing at this app's receiving endpoints. Existing assets and policies are
-    updated by ID, so publishing again is safe.
+    policies, pointing at this app's receiving endpoints; with ``block_notifications``, also
+    the Block Notification API's two. Existing assets and policies are updated by ID, so
+    publishing again is safe.
     """
 
     def __init__(
@@ -109,8 +136,10 @@ class NotificationAssetPublisher:
         headers: dict[str, str] | None = None,
         access_permissions: list[dict] | None = None,
         usage_permissions: list[dict] | None = None,
+        block_notifications: bool = False,
     ):
         self._provider = provider
+        self._block_notifications = block_notifications
         self._base_url = base_url
         self._prefix = prefix
         self._headers = headers or {}
@@ -142,8 +171,11 @@ class NotificationAssetPublisher:
             )
             self._upsert(self._provider.policies, policy, f"policy {oid}", by_id=oid)
 
+        assets = notification_assets(self._base_url, self._prefix)
+        if self._block_notifications:
+            assets += block_notification_assets(self._base_url, self._prefix)
         published = []
-        for asset in notification_assets(self._base_url, self._prefix):
+        for asset in assets:
             data_address = {
                 "@type": "DataAddress",
                 "type": "HttpData",

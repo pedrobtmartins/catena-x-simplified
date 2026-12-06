@@ -280,6 +280,7 @@ class HealthOut(BaseModel):
     sync_interval_seconds: int
     sync_subset: int = 0  # own twins listed in CXS_SYNC_TWIN_IDS; 0: the whole registry
     supported_aspects: list[str]
+    block_notifications: bool = False  # CXS_BLOCK_NOTIFICATIONS: the UI shows them only then
 
 
 class PartnerCheckStepOut(BaseModel):
@@ -307,6 +308,8 @@ class PartnerCheckOut(BaseModel):
     status: str  # healthy | degraded | skipped (development mode) | failed
     # The quality notification offers, a separate use case: ready | incomplete | unchecked.
     notifications: str = "unchecked"
+    # The block notification offers (checked with block notifications on), the same way.
+    block_notifications: str = "unchecked"
     connector_address: str | None
     started_at: UtcDatetime
     finished_at: UtcDatetime
@@ -315,10 +318,15 @@ class PartnerCheckOut(BaseModel):
     @model_validator(mode="after")
     def _judge(self) -> PartnerCheckOut:
         # Recomputed from the steps, so checks stored before the split read the same way.
-        from ..traceability.partner_health import notifications_status, overall_status
+        from ..traceability.partner_health import (
+            block_notifications_status,
+            notifications_status,
+            overall_status,
+        )
 
         self.status = overall_status(self.steps)
         self.notifications = notifications_status(self.steps)
+        self.block_notifications = block_notifications_status(self.steps)
         return self
 
 
@@ -363,13 +371,18 @@ class PartnerOut(BaseModel):
     # Syncs that failed in a row; the periodic sync tries such a partner less often.
     consecutive_failures: int = 0
     last_check: PartnerCheckOut | None = None
+    # It agreed to be told when we blocked parts of its block notifications (PART_BLOCKED).
+    block_feedback_agreed: bool = False
 
 
 class PartnerUpdate(BaseModel):
-    """A partner's name or DSP address to set; fields left out stay as they are."""
+    """A partner's name, DSP address or block feedback agreement to set; fields left out stay
+    as they are."""
 
     name: str | None = Field(default=None, max_length=255)
     connector_address: str | None = Field(default=None, max_length=512, pattern=r"^https?://\S+$")
+    # We may tell it when we blocked parts of its block notifications (agreed beforehand).
+    block_feedback_agreed: bool | None = None
 
 
 class ConnectionCheckOut(BaseModel):
@@ -644,3 +657,224 @@ class StatusChange(BaseModel):
 
     status: Status
     information: str | None = Field(default=None, max_length=1000)
+
+
+# -- block notifications -------------------------------------------------------------------
+
+
+class BlockQuantityIn(BaseModel):
+    """A quantity as the Block Notification API writes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quantityValue: int | float  # the API's field names; an integer stays one
+    itemUnit: str  # a Catena-X item unit, e.g. unit:piece
+
+
+class BlockValues(BaseModel):
+    """Values of a part's block information that our data does not have, by the API's field
+    names: for all chosen parts (``values``) or for one part (``exceptions``). Dates are
+    ``YYYY-MM-DD`` or an ISO 8601 date and time. The customer part ID and the production date
+    are taken from our data where it has them; local identifiers always are."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    manufacturingLocationId: str | None = None  # BPNA delivered from
+    integrationLevel: str | None = None
+    customerPartId: str | None = None
+    sizeOfProductionLot: BlockQuantityIn | None = None
+    deliveryNoteNumber: str | None = None
+    packageNumber: str | None = None
+    deliveryPlace: str | None = None
+    deliveryDate: str | None = None
+    numberOfPartsPerDeliveryNote: BlockQuantityIn | None = None
+    productionDate: str | None = None
+    numberOfPartsPerPackage: BlockQuantityIn | None = None
+    orderNumber: str | None = None
+    xPosition: str | None = None
+    yPosition: str | None = None
+    smallLoadCarrierLayer: str | None = None
+
+    def given(self) -> dict[str, Any]:
+        """The values given, by field name."""
+        return self.model_dump(exclude_none=True)
+
+
+class BlockPlanRequest(BaseModel):
+    """Our parts to block, and optionally which of their customers (per our data) to tell."""
+
+    parts: list[str] = Field(min_length=1, max_length=1000)
+    customer: str | None = Field(default=None, pattern=r"^BPNL[0-9A-Za-z]{12}$")
+
+
+class BlockCreate(BlockPlanRequest):
+    """A block notification to the customer that received the parts, per our data."""
+
+    problem_id: str = Field(max_length=1000)  # the customer's reference of the problem
+    problem_description: str = Field(max_length=2000)
+    expected_response_by: datetime | None = None
+    values: BlockValues = Field(default_factory=BlockValues)
+    # Catena-X ID of a chosen part → values for that part only.
+    exceptions: dict[str, BlockValues] = Field(default_factory=dict)
+    send: bool = False  # send the draft right away
+
+
+class BlockFieldOut(BaseModel):
+    """A field of a part's block information that the user may have to give."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    group: str
+    label: str
+    kind: str  # text | bpna | quantity | timestamp
+    required: bool
+    from_data: bool  # taken from our data where it has it
+
+
+class ProblemSuggestionOut(BaseModel):
+    """A problem ID to suggest: the ID of a quality notification the customer sent us."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    problem_id: str
+    type: str
+    status: str
+    description: str | None
+    created_at: UtcDatetime
+    concerns: list[str]  # the chosen parts it is about
+
+
+class PlannedPartOut(BaseModel):
+    """A chosen part: its customers, what our data gives, what the user must give, or why it
+    cannot be blocked."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    global_asset_id: str
+    label: str
+    customers: list[str]
+    from_data: dict[str, Any]
+    needs: list[str]
+    problem: str | None
+
+
+class CustomerOptionOut(BaseModel):
+    """A customer that received some of the chosen parts, with problem ID suggestions."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    bpnl: str
+    name: str | None
+    parts: list[str]
+    suggestions: list[ProblemSuggestionOut]
+
+
+class BlockPlanOut(BaseModel):
+    """What a block notification about the chosen parts would be, before creating it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    parts: list[PlannedPartOut]
+    customers: list[CustomerOptionOut]
+    customer: str | None  # the customer it would go to, when our data determines one
+    problems: list[str]  # what prevents it, in sentences
+    fields: list[BlockFieldOut]
+    item_units: list[str] = []  # the units a quantity may have
+
+
+class BlockPartOut(BaseModel):
+    """A part of a block notification with its block status and block information."""
+
+    id: int
+    catenax_id: str
+    block_status: str
+    known_locally: bool
+    # The cached part it is (its Catena-X ID as cached, for a link), when known.
+    local_part_id: str | None = None
+    # The block statuses we may set on it now (PART_BLOCKED, CANCELED).
+    allowed: list[str] = []
+    data: dict[str, Any]
+    # Sent ones: where each value came from (our data, or the user for all or this part).
+    sources: dict[str, str] | None
+    # PART_BLOCKED set here and not told to the partner (no feedback agreed).
+    local_only: bool = False
+
+
+class BlockMessageOut(BaseModel):
+    """A message sent or received for a block notification, as exchanged."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    direction: str
+    operation: str  # receive | update
+    message_id: str
+    notification_status: str | None
+    text: str | None
+    at: UtcDatetime
+    payload: dict[str, Any]
+
+
+class BlockNotificationOut(BaseModel):
+    """A block notification, its parts and its messages."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    message_id: str  # of the first message, which stands for the notification
+    direction: str
+    partner_bpnl: str
+    problem_id: str
+    status: str
+    problem_description: str | None
+    sent_at: str | None
+    expected_response_by: str | None
+    api_version: str | None
+    last_error: str | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    parts: list[BlockPartOut] = []
+    messages: list[BlockMessageOut] = []
+    # What we may do with the notification now: send, discard (a draft), close.
+    actions: list[str] = []
+    # The partner agreed to be told when we blocked parts (PART_BLOCKED).
+    block_feedback_agreed: bool = False
+
+
+class BlockNotificationListItem(BaseModel):
+    """A block notification in the inbox or outbox."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    message_id: str
+    direction: str
+    partner_bpnl: str
+    problem_id: str
+    status: str
+    problem_description: str | None
+    last_error: str | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    # How many of its parts have each block status (ACTIVE, PART_BLOCKED, CANCELED).
+    parts: dict[str, int] = {}
+
+
+class BlockNotificationPage(BaseModel):
+    """A page of block notifications, most recently updated first."""
+
+    items: list[BlockNotificationListItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class BlockUpdateRequest(BaseModel):
+    """An update we send: new block statuses of parts and/or closing the notification."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Catena-X ID → PART_BLOCKED (as the receiver) or CANCELED (either side).
+    parts: dict[str, str] = Field(default_factory=dict)
+    close: bool = False  # only the side that sent the notification
+    reason: str | None = Field(default=None, max_length=1000)  # updateReason
