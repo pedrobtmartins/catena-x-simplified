@@ -11,8 +11,8 @@ from catenax_simplified.dataspace.submodels import HttpSubmodelReader, rewrite, 
 
 DTR = "https://dtr.example"
 SHELLS_URL = f"{DTR}/api/v3/shell-descriptors"
-GID_1 = "urn:uuid:11111111-0000-4000-8000-000000000001"
-GID_2 = "urn:uuid:11111111-0000-4000-8000-000000000002"
+GID_1 = "urn:uuid:11111111-aaaa-4bbb-8ccc-000000000001"
+GID_2 = "urn:uuid:11111111-aaaa-4bbb-8ccc-000000000002"
 
 
 def _registry() -> SdkTwinRegistry:

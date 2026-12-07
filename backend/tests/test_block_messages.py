@@ -164,7 +164,7 @@ def test_receive_without_the_optional_fields_is_parsed():
 def test_update_is_parsed_and_may_list_no_parts():
     body = update_body(
         M2,
-        [(scenario.CELL_1, "CANCELED"), ("cccccccc-0000-4000-8000-000000000002", "CANCELED")],
+        [(scenario.CELL_1, "CANCELED"), ("cccccccc-aaaa-4bbb-8ccc-000000000002", "CANCELED")],
         related=M1,
     )
     message = parse_block_message(body, "update")

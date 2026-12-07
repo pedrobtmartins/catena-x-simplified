@@ -164,7 +164,7 @@ In the UI (e.g. Tier-1 at <http://localhost:8011>):
 2. A partner's health panel → **Full EDR**: negotiates for the partner's DTR and reads it. It
    creates contract and transfer state in both EDCs, hence the confirmation.
 3. **Parts** → a module that the OEM uses (*Used in · customer* is filled, e.g.
-   `urn:uuid:aaaaaaaa-0000-4000-8000-000000000002`) → **Send quality alert** → **Create and
+   `urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000002`) → **Send quality alert** → **Create and
    send**. The alert turns *Received* at Tier-1 and shows up in the OEM's inbox (port 8013);
    **Acknowledge** there, and Tier-1's alert turns *Acknowledged*.
 

@@ -21,12 +21,12 @@ TIER1 = "BPNL000000000T1A"
 TIER2 = "BPNL000000000T2A"
 OEM = "BPNL000000000OEM"
 
-MODULE_A = "urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"
-MODULE_B = "urn:uuid:aaaaaaaa-0000-4000-8000-000000000002"
-CELL_1 = "urn:uuid:cccccccc-0000-4000-8000-000000000001"
-CELL_2 = "urn:uuid:cccccccc-0000-4000-8000-000000000002"
-CELL_3 = "urn:uuid:cccccccc-0000-4000-8000-000000000003"
-VEHICLE = "urn:uuid:eeeeeeee-0000-4000-8000-000000000001"
+MODULE_A = "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000001"
+MODULE_B = "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000002"
+CELL_1 = "urn:uuid:cccccccc-aaaa-4bbb-8ccc-000000000001"
+CELL_2 = "urn:uuid:cccccccc-aaaa-4bbb-8ccc-000000000002"
+CELL_3 = "urn:uuid:cccccccc-aaaa-4bbb-8ccc-000000000003"
+VEHICLE = "urn:uuid:eeeeeeee-aaaa-4bbb-8ccc-000000000001"
 
 BASE = "https://edc.tier1.example/api/public"
 

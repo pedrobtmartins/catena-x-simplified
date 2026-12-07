@@ -21,7 +21,7 @@ from catenax_simplified.wiring import (
 
 TIER2 = "BPNL000000000T2A"
 DTR = "http://localhost:8102/api/v3"
-CELL = "urn:uuid:cccccccc-0000-4000-8000-000000000021"
+CELL = "urn:uuid:cccccccc-aaaa-4bbb-8ccc-000000000021"
 HREF = "http://localhost:8102/data/cell/0/submodel"
 
 

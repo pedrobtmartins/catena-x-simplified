@@ -75,7 +75,7 @@ def _alert_from_tier2(**content):
             "information": "Thermal runaway risk",
             "listOfAffectedItems": [
                 scenario.CELL_1,
-                "urn:uuid:ffffffff-0000-4000-8000-000000000000",
+                "urn:uuid:ffffffff-aaaa-4bbb-8ccc-000000000000",
             ],
             **content,
         },

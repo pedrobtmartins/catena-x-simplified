@@ -26,7 +26,7 @@ SPEC_FILE = (
 
 CONTEXT = "Traceability-BlockNotification:2.0.0"
 PROBLEM = "SN-25-DIU-2XJ"  # the API's example problemId
-UNKNOWN_PART = "urn:uuid:ffffffff-0000-4000-8000-000000000000"
+UNKNOWN_PART = "urn:uuid:ffffffff-aaaa-4bbb-8ccc-000000000000"
 
 
 @cache
@@ -87,7 +87,7 @@ def block_entry(catenax_id: str, status: str = "ACTIVE", **changes: Any) -> dict
         "locationInTheContainer": {
             "xPosition": "F",
             "yPosition": "10",
-            "smallLoadCarrierLayer": "53BUN6555599345283155+000000008",
+            "smallLoadCarrierLayer": "53BUNSLC-EXAMPLE-01+000000008",
         },
     }
     entry.update(changes)

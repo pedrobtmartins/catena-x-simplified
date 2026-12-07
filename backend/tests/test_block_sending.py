@@ -223,7 +223,7 @@ def test_only_the_customers_investigations_are_suggested(client):
 
 
 def test_the_plan_says_why_parts_cannot_be_blocked(client):
-    unknown = "urn:uuid:ffffffff-0000-4000-8000-000000000000"
+    unknown = "urn:uuid:ffffffff-aaaa-4bbb-8ccc-000000000000"
     plan = client.post("/api/blocks/plan", json={"parts": [MODULE[1], unknown, MODULE[2]]}).json()
     assert plan["problems"] == [
         f"our data shows no customer that received MOD-2026-0001 ({MODULE[1]})",
@@ -414,7 +414,7 @@ def _also_to_other_customer(client, module: str) -> None:
     with client.app.state.session_factory.begin() as session:
         session.add(
             RelationRow(
-                parent_id="urn:uuid:dddddddd-0000-4000-8000-0000000000d1",
+                parent_id="urn:uuid:dddddddd-aaaa-4bbb-8ccc-0000000000d1",
                 child_id=module,
                 source="usage",
                 declared_by=module,

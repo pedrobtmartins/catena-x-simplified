@@ -305,7 +305,7 @@ components:
         - key: 'partInstanceId'
           value: 'SN12345678'
         - key: 'customKey:ecuSerialNumber'
-          value: '220115001384267902201978150063581180'
+          value: 'ECU-SERIAL-EXAMPLE-01'
       
     urn_samm_io.catenax.block_notification_data_2.0.0_ComponentLevelContainmentCharacteristic:
       description: 'The characteristic of the component level containment defined
@@ -476,7 +476,7 @@ components:
             The layer within the small load carrier in which the faulty part is located.
             (Ideally if available: UCID = Unique Container ID - ID of the small load carrier in which the faulty part is located)
             Packaging specific for high-voltage battery cells. Other components (e.g. penthouse are not packaged in small load carriers).
-      example: '53BUN6555599345283155+000000008'
+      example: '53BUNSLC-EXAMPLE-01+000000008'
       
     urn_samm_io.catenax.block_notification_data_2.0.0_LocationInTheContainerCharacteristic:
       description: The characteristic to define the location in the container defined

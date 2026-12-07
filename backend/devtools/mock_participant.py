@@ -129,7 +129,7 @@ JIS_EXAMPLES: dict[str, dict[str, Any]] = {
 
 
 def _uuid(prefix: str, n: int) -> str:
-    return f"urn:uuid:{prefix}-0000-4000-8000-{n:012d}"
+    return f"urn:uuid:{prefix}-aaaa-4bbb-8ccc-{n:012d}"
 
 
 def _items(ids: list[str], key: str, bpnl: str, potential: bool | None = None) -> list[dict]:
@@ -213,7 +213,7 @@ def build_dataset(
             submodels[path + "/$value"] = payload
             descriptors.append(
                 {
-                    "id": f"urn:uuid:5b000000-0000-4000-8000-{len(submodels):012d}",
+                    "id": f"urn:uuid:5b000000-aaaa-4bbb-8ccc-{len(submodels):012d}",
                     "idShort": semantic_id.rsplit("#", 1)[1][0].lower()
                     + semantic_id.rsplit("#", 1)[1][1:],
                     "semanticId": {

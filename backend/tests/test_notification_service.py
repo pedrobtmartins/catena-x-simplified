@@ -65,7 +65,7 @@ class Loopback:
 
 def _ids():
     counter = count(1)
-    return lambda: f"00000000-0000-4000-8000-{next(counter):012d}"
+    return lambda: f"00000000-aaaa-4bbb-8ccc-{next(counter):012d}"
 
 
 def _participant(bpnl, shells, payloads, loopback) -> NotificationService:
@@ -274,8 +274,8 @@ def test_update_for_unknown_notification_is_404(tier1, tier2, loopback):
     tier2.send(draft.id)
     body = loopback.sent[-1][3]
     update = {
-        "header": {**body["header"], "messageId": "00000000-0000-4000-8000-000000000999"},
-        "content": {"notificationId": "00000000-0000-4000-8000-000000000998", "status": "CLOSED"},
+        "header": {**body["header"], "messageId": "00000000-aaaa-4bbb-8ccc-000000000999"},
+        "content": {"notificationId": "00000000-aaaa-4bbb-8ccc-000000000998", "status": "CLOSED"},
     }
     with pytest.raises(NotificationError) as missing:
         tier1.update(update)

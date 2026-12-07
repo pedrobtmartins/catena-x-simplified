@@ -261,7 +261,7 @@ def test_a_usage_under_the_bom_namespace_does_not_erase_the_real_bom(session_fac
 
 def _with_own_module(session_factory, children: list[str]) -> None:
     """An own module whose BoM names these supplier twins (the BoM is ours, not an example)."""
-    module = "urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"
+    module = "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000001"
     hrefs = {SERIAL_PART_V4: f"{BASE}/m/part", BOM_V4: f"{BASE}/m/bom"}
     payloads = {
         f"{BASE}/m/part/$value": part_v4(module, "Seat module", "SM-1"),
