@@ -852,7 +852,7 @@ export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
 }
 
-/** "urn:uuid:aaaaaaaa-0000-4000-8000-000000000002" → "urn:uuid:aaaaaaaa-…-000000000002" */
+/** "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000002" → "urn:uuid:aaaaaaaa-…-000000000002" */
 export function shortId(id: string): string {
   const match = /^(urn:uuid:[0-9a-fA-F]{8})-.*-([0-9a-fA-F]{12})$/.exec(id);
   return match ? `${match[1]}-…-${match[2]}` : id;

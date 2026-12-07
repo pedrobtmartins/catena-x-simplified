@@ -226,7 +226,7 @@ def test_a_part_can_be_blocked_again_with_a_new_notification_after_a_final_state
             lambda b: b["content"]["blockInformations"].append(
                 block_entry(scenario.CELL_1.upper().replace("URN:UUID:", ""), integrationLevel="x")
             ),
-            ["listed more than once", "CCCCCCCC-0000-4000-8000-000000000001"],
+            ["listed more than once", "CCCCCCCC-AAAA-4BBB-8CCC-000000000001"],
         ),
         (
             lambda b: b["content"]["blockInformations"].extend(
@@ -367,7 +367,7 @@ def test_related_message_id_narrows_the_search(service):
     # A relatedMessageId we do not know is ignored: the ACTIVE block is found.
     changed = service.update(
         update_body(
-            mid(), [(scenario.CELL_1, "CANCELED")], related="00000000-0000-4000-8000-000000000000"
+            mid(), [(scenario.CELL_1, "CANCELED")], related="00000000-aaaa-4bbb-8ccc-000000000000"
         )
     )
     assert [r.id for r in changed] == [new.id]

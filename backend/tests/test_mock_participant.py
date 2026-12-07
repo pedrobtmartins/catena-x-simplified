@@ -124,15 +124,15 @@ def test_the_tier1_demo_shows_three_jis_modules(session_factory):
             if r.kind == "jis"
         }
     assert jis == {
-        "urn:uuid:aaaaaaaa-0000-4000-8000-000000000002": (
+        "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000002": (
             mock.JIS_IC,
             "JIS-T1-000001 / OEM-ORD-2026-0001 / 2026-02-14",
         ),
-        "urn:uuid:aaaaaaaa-0000-4000-8000-000000000004": (
+        "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000004": (
             mock.JIS_V4,
             "JIS-T1-000002 / OEM-ORD-2026-0002 / 2026-04-14",
         ),
-        "urn:uuid:aaaaaaaa-0000-4000-8000-000000000006": (
+        "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000006": (
             mock.JIS_V3,
             "JIS-T1-000003 / OEM-ORD-2026-0003 / 2026-06-14",
         ),

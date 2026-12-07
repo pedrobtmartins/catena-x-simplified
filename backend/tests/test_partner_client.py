@@ -22,7 +22,7 @@ from catenax_simplified.dataspace.partners import (
 
 PARTNER = Partner(bpnl="BPNL000000000T2A", connector_address="https://edc.tier2/api/v1/dsp")
 DTR_PLANE = "https://edc.tier2/api/public/dtr"
-CELL = "urn:uuid:cccccccc-0000-4000-8000-000000000001"
+CELL = "urn:uuid:cccccccc-aaaa-4bbb-8ccc-000000000001"
 HREF = "https://edc.tier2/api/public/cells/1/submodel"
 POLICY = {"odrl:permission": {"odrl:action": "odrl:use"}}
 

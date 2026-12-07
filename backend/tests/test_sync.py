@@ -130,12 +130,12 @@ def test_submodel_describing_another_twin_is_rejected(session_factory):
 
 # --- a subset of the registry (CXS_SYNC_TWIN_IDS) ------------------------------------------
 
-VEHICLE_1 = "urn:uuid:11111111-0000-4000-8000-000000000011"
-VEHICLE_2 = "urn:uuid:11111111-0000-4000-8000-000000000012"
-BATTERY = "urn:uuid:22222222-0000-4000-8000-000000000021"
-PENTHOUSE = "urn:uuid:33333333-0000-4000-8000-000000000031"
-SUPPLIER_PART = "urn:uuid:44444444-0000-4000-8000-000000000041"
-UNKNOWN = "urn:uuid:99999999-0000-4000-8000-000000000091"
+VEHICLE_1 = "urn:uuid:11111111-aaaa-4bbb-8ccc-000000000011"
+VEHICLE_2 = "urn:uuid:11111111-aaaa-4bbb-8ccc-000000000012"
+BATTERY = "urn:uuid:22222222-aaaa-4bbb-8ccc-000000000021"
+PENTHOUSE = "urn:uuid:33333333-aaaa-4bbb-8ccc-000000000031"
+SUPPLIER_PART = "urn:uuid:44444444-aaaa-4bbb-8ccc-000000000041"
+UNKNOWN = "urn:uuid:99999999-aaaa-4bbb-8ccc-000000000091"
 
 
 def _subset_registry():

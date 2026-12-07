@@ -371,9 +371,8 @@ Having one node on v3 ensures the mixed-version scenario is tested from day one.
       *skipped* rather than healthy, since nothing went through an EDC.
 3. **Real connectors** ✅ — the three umbrella participants seeded and running the app
    ([deploy/umbrella](../deploy/umbrella/README.md#status)): partner reads through the EDCs, full
-   partner checks and an alert Tier-2 → Tier-1 → OEM and back; a one-off local test against a
-   production EDC and DTR (own submodels read through the own EDC when the data plane wants an EDR;
-   endpoint and token reused per shared asset); Jupiter partners over DSP 0.8; settings entered in
+   partner checks and an alert Tier-2 → Tier-1 → OEM and back; own submodels read through the own
+   EDC when the data plane wants an EDR (endpoint and token reused per shared asset); Jupiter partners over DSP 0.8; settings entered in
    the UI; private CA certificates.
 4. **Extensions** — Block Notifications 2.0.0 ✅ (sending, receiving, updates both ways, UI,
    partner checks of the block assets; tested automatically and in the demo, not yet through real
@@ -407,7 +406,7 @@ Having one node on v3 ensures the mixed-version scenario is tested from day one.
 - **Tractus-X SDK and EDC 0.12.0**: partner consumption uses the SDK's Saturn consumer
   (`/v3/catalog`, `/v3/contractnegotiations`, `/v3/edrs`, `/v4alpha/connectordiscovery`). It is
   tested against a mocked SDK and mocked data planes, and has run against real EDCs on the
-  umbrella lab and, once, against a production EDC. EDC 0.13 (26.09) moves connector discovery to
+  umbrella lab. EDC 0.13 (26.09) moves connector discovery to
   `/v3`.
 - **Block notifications through real EDCs**: tested automatically (two apps, each with its own
   database) and in the three-company demo without EDCs, not yet in the umbrella lab. A

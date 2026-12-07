@@ -44,7 +44,7 @@ _ids = count(1)
 
 
 def mid() -> str:
-    return f"7b9e1c2d-0000-4000-8000-{next(_ids):012d}"
+    return f"7b9e1c2d-aaaa-4bbb-8ccc-{next(_ids):012d}"
 
 
 class Loopback:

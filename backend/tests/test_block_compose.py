@@ -19,9 +19,9 @@ from catenax_simplified.block_notifications.compose import (
 from catenax_simplified.storage import PartRow
 
 ENTRY_SCHEMA = "urn_samm_io.catenax.block_notification_data_2.0.0_PartBlockingInformationEntity"
-SERIAL = "urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"
-BATCH = "urn:uuid:bbbbbbbb-0000-4000-8000-000000000001"
-JIS = "urn:uuid:aaaaaaaa-0000-4000-8000-000000000002"
+SERIAL = "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000001"
+BATCH = "urn:uuid:bbbbbbbb-aaaa-4bbb-8ccc-000000000001"
+JIS = "urn:uuid:aaaaaaaa-aaaa-4bbb-8ccc-000000000002"
 
 # Everything the user has to give when our data has the customer part ID and production date.
 USER_VALUES = {
