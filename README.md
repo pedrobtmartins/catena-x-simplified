@@ -25,7 +25,7 @@ notification detail, composer, partners). Partner health checks each partner's c
 three levels (discovery, catalog offers, full DTR access through an EDR) and show the result per
 partner in the UI. Phase 3 (real connectors) is done: on the Tractus-X umbrella lab, three
 companies with their own EDCs read each other's twins and pass a quality alert Tier-2 → Tier-1 →
-OEM; and a one-off local test synced 303 twins from a production registry through a real EDC.
+OEM.
 Phase 4 has started with block notifications (sending, receiving and answering them per part, and
 their UI), tested automatically and in the three-company demo, not yet through real EDCs.
 See [what has been verified](docs/what-the-app-does.md#what-has-been-verified) and

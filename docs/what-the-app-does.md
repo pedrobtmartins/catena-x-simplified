@@ -269,10 +269,6 @@ part (Block Notification API **2.0.0**; 1.0.0 is not compatible and never used).
   twins through the EDCs, the full connector check is healthy for every partner, and a quality
   alert travels Tier-2 → Tier-1 → OEM with the acceptance coming back on both hops
   ([deploy/umbrella](../deploy/umbrella/README.md#status)).
-- **A one-off local test against a production EDC and DTR** (October 2026): a local instance of the
-  app synced a selection of 200 vehicles (303 twins with their children) from a production
-  registry, reading every submodel through the company's own EDC, with no problems, in
-  7.5 minutes. This was a test, not a production deployment.
 
 Not verified yet: notifications with a real partner outside the lab — that is the pilot — and block
 notifications through real EDCs (neither in the umbrella lab nor with a partner).

@@ -3,7 +3,7 @@
 Phases 1 to 3 are done:
 - **Phase 1:** core, registry sync and UI.
 - **Phase 2:** partners and quality notifications.
-- **Phase 3:** the umbrella lab and a local test against production EDCs.
+- **Phase 3:** real connectors in the Tractus-X umbrella lab.
 
 What comes next is below. What the app does not include today is in [what the app does](docs/what-the-app-does.md#not-yet-included).
 
