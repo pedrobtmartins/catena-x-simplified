@@ -414,7 +414,7 @@ def _also_to_other_customer(client, module: str) -> None:
     with client.app.state.session_factory.begin() as session:
         session.add(
             RelationRow(
-                parent_id="urn:uuid:99999999-0000-4000-8000-000000000001",
+                parent_id="urn:uuid:dddddddd-0000-4000-8000-0000000000d1",
                 child_id=module,
                 source="usage",
                 declared_by=module,
